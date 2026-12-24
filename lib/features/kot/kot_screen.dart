@@ -1,0 +1,176 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/database/database_provider.dart';
+import '../../core/database/pos_database.dart';
+import 'kot_repository.dart';
+
+class KotScreen extends ConsumerStatefulWidget {
+  const KotScreen({super.key});
+
+  @override
+  ConsumerState<KotScreen> createState() => _KotScreenState();
+}
+
+class _KotScreenState extends ConsumerState<KotScreen> {
+  KotRepository? _repository;
+  Future<List<Map<String, Object?>>>? _ticketsFuture;
+
+  Future<void> _refresh() async {
+    final future = _repository!.loadActiveTickets();
+    setState(() => _ticketsFuture = future);
+    await future;
+  }
+
+  String _age(String createdAt) {
+    final created = DateTime.tryParse(createdAt)?.toLocal();
+    if (created == null) return '';
+    final minutes = DateTime.now().difference(created).inMinutes;
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return '$minutes min';
+    return '${minutes ~/ 60}h ${minutes % 60}m';
+  }
+
+  Future<void> _changeStatus(String id, String status) async {
+    await _repository!.updateTicketStatus(id, status);
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kitchen Orders (KOT)')),
+      body: ref.watch(posDatabaseProvider).when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(child: Text('Database error: $error')),
+        data: (db) {
+          _repository ??= KotRepository(db);
+          _ticketsFuture ??= _repository!.loadActiveTickets();
+          return FutureBuilder<List<Map<String, Object?>>>(
+            future: _ticketsFuture,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Center(child: Text('KOT load error: ${snapshot.error}'));
+              }
+              final tickets = snapshot.data ?? [];
+              if (tickets.isEmpty) {
+                return RefreshIndicator(
+                  onRefresh: _refresh,
+                  child: ListView(children: const [
+                    SizedBox(height: 220),
+                    Center(child: Text('No active kitchen tickets.')),
+                  ]),
+                );
+              }
+              return RefreshIndicator(
+                onRefresh: _refresh,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: tickets.length,
+                  itemBuilder: (context, index) {
+                    final ticket = tickets[index];
+                    final items = ticket['items'] as List<Map<String, Object?>>;
+                    final status = ticket['status']! as String;
+                    final id = ticket['id']! as String;
+                    final createdAt = ticket['created_at']! as String;
+                    final nextStatus = status == 'pending'
+                        ? 'preparing'
+                        : status == 'preparing'
+                            ? 'ready'
+                            : 'served';
+                    final nextLabel = status == 'pending'
+                        ? 'Start preparing'
+                        : status == 'preparing'
+                            ? 'Mark ready'
+                            : 'Mark served';
+                    final orderType = (ticket['order_type'] as String)
+                        .replaceAll('_', ' ')
+                        .toUpperCase();
+                    final tableName = ticket['table_name'] as String?;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Expanded(
+                                child: Text(
+                                  'KOT #${ticket['ticket_no']} • Order #${ticket['order_no']}',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              Chip(label: Text(status.toUpperCase())),
+                            ]),
+                            Text(
+                              '${ticket['department_name'] ?? 'Kitchen'} • $orderType${tableName == null ? '' : ' • Table $tableName'}',
+                            ),
+                            Text(
+                              'Waiting: ${_age(createdAt)}',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Divider(),
+                            ...items.map((item) {
+                              final qty = (item['qty_milli'] as int) / 1000;
+                              final qtyText = qty == qty.roundToDouble()
+                                  ? qty.toStringAsFixed(0)
+                                  : qty.toStringAsFixed(2);
+                              final variant = item['variant_name_snapshot'] as String?;
+                              final notes = item['item_notes'] as String?;
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('$qtyText × ',
+                                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(item['item_name_snapshot']! as String,
+                                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                                          if (variant != null && variant.isNotEmpty)
+                                            Text(variant),
+                                          if (notes != null && notes.isNotEmpty)
+                                            Text('Note: $notes'),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                            const SizedBox(height: 8),
+                            Row(children: [
+                              TextButton(
+                                onPressed: () => _changeStatus(id, 'cancelled'),
+                                child: const Text('Cancel KOT'),
+                              ),
+                              const Spacer(),
+                              FilledButton(
+                                onPressed: () => _changeStatus(id, nextStatus),
+                                child: Text(nextLabel),
+                              ),
+                            ]),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
