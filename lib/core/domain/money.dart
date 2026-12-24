@@ -16,8 +16,10 @@ class Money {
   bool get isNegative => minorUnits < 0;
 
   String formatPkr() {
-    final rupees = minorUnits ~/ 100;
-    final paisa = (minorUnits.abs() % 100).toString().padLeft(2, '0');
-    return 'Rs $rupees.$paisa';
+    final absolute = minorUnits.abs();
+    final rupees = absolute ~/ 100;
+    final paisa = (absolute % 100).toString().padLeft(2, '0');
+    final sign = isNegative ? '-' : '';
+    return 'Rs $sign$rupees.$paisa';
   }
 }
