@@ -5,6 +5,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
 import 'billing_repository.dart';
+import 'billing_calculation.dart';
 
 class _PaymentDraft {
   _PaymentDraft(int amountMinor)
@@ -32,12 +33,22 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   bool _saving = false;
   String? _branchId;
   final _money = NumberFormat('#,##0.00');
+  final _discountController = TextEditingController(text: '0');
+  final _taxController = TextEditingController(text: '0');
+  final _serviceController = TextEditingController(text: '0');
+  String _discountType = 'percent';
 
   int get _total => _cart.fold(0, (sum, line) => sum + line.lineTotalMinor);
+  int _toMinor(String value) => ((double.tryParse(value) ?? 0) * 100).round();
+  int _toBasisPoints(String value) => ((double.tryParse(value) ?? 0) * 100).round();
+  BillingTotals get _totals => BillingTotals.calculate(subtotalMinor: _total, discountType: _discountType, discountValue: _discountType == 'percent' ? _toBasisPoints(_discountController.text) : _toMinor(_discountController.text), taxBasisPoints: _toBasisPoints(_taxController.text), serviceBasisPoints: _toBasisPoints(_serviceController.text));
   String _format(int minor) => 'Rs ${_money.format(minor / 100)}';
 
   @override
   void initState() { super.initState(); }
+
+  @override
+  void dispose() { _discountController.dispose(); _taxController.dispose(); _serviceController.dispose(); super.dispose(); }
 
   Future<void> _load(PosDatabase database) async {
     _menuRepo ??= MenuRepository(database);
@@ -147,8 +158,38 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       Row(children: [
         Expanded(child: Text('Cart (${_cart.fold<int>(0, (s, l) => s + l.quantity)} items)',
           style: Theme.of(context).textTheme.titleMedium)),
-        Text(_format(_total), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        Text(_format(_totals.totalMinor), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
       ]),
+      if (_cart.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(children: [
+            Row(children: [
+              const Text('Discount'),
+              const SizedBox(width: 8),
+              DropdownButton<String>(value: _discountType, items: const [
+                DropdownMenuItem(value: 'percent', child: Text('%')),
+                DropdownMenuItem(value: 'fixed', child: Text('Fixed Rs')),
+              ], onChanged: (value) => setState(() => _discountType = value ?? 'percent')),
+              Expanded(child: TextField(controller: _discountController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(isDense: true, hintText: '0'), onChanged: (_) => setState(() {}))),
+            ]),
+            Row(children: [
+              const Expanded(child: Text('Tax %')),
+              SizedBox(width: 72, child: TextField(controller: _taxController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(isDense: true, hintText: '0'), onChanged: (_) => setState(() {}))),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('Service %')),
+              SizedBox(width: 72, child: TextField(controller: _serviceController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(isDense: true, hintText: '0'), onChanged: (_) => setState(() {}))),
+            ]),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text('Subtotal ${_format(_total)}'),
+              Text('Discount -${_format(_totals.discountMinor)}'),
+            ]),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text('Tax ${_format(_totals.taxMinor)}'),
+              Text('Service ${_format(_totals.serviceChargeMinor)}'),
+            ]),
+          ]),
+        ),
       if (_cart.isNotEmpty)
         SizedBox(height: 108, child: ListView.builder(
           itemCount: _cart.length,
@@ -171,7 +212,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       SizedBox(width: double.infinity, child: FilledButton.icon(
         onPressed: _cart.isEmpty || _saving ? null : _checkout,
         icon: const Icon(Icons.payment),
-        label: Text(_saving ? 'Saving...' : 'Checkout • ${_format(_total)}'),
+        label: Text(_saving ? 'Saving...' : 'Checkout • ${_format(_totals.totalMinor)}'),
       )),
     ]),
   );
@@ -180,14 +221,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (_orderType == 'dine_in' && _tableId == null) {
       _message('Dine-in ke liye pehle free table select karein.'); return;
     }
-    final drafts = <_PaymentDraft>[_PaymentDraft(_total)];
+    late final BillingTotals totals;
+    try { totals = _totals; } catch (error) { _message('Adjustment ghalat hai: $error'); return; }
+    final drafts = <_PaymentDraft>[_PaymentDraft(totals.totalMinor)];
     final result = await showDialog<List<({int amount, String method})>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('Split payment'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Bill total: ${_format(_total)}'),
+            Text('Bill total: ${_format(totals.totalMinor)}'),
             const SizedBox(height: 8),
             ...drafts.asMap().entries.map((entry) {
               final index = entry.key;
@@ -250,7 +293,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               }
               parsed.add((amount: (amount * 100).round(), method: draft.method));
             }
-            if (invalid || parsed.fold<int>(0, (sum, p) => sum + p.amount) > _total) return;
+            if (invalid || parsed.fold<int>(0, (sum, p) => sum + p.amount) > totals.totalMinor) return;
             Navigator.pop(ctx, parsed);
           }, child: const Text('Confirm sale')),
         ],
@@ -266,6 +309,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         branchId: _branchId!, cart: _cart, orderType: _orderType,
         tableId: _tableId,
         payments: result.map((p) => (method: p.method, amountMinor: p.amount)).toList(),
+        discountMinor: totals.discountMinor,
+        taxMinor: totals.taxMinor,
+        serviceChargeMinor: totals.serviceChargeMinor,
       );
       if (!mounted) return;
       setState(() { _saving = false; _cart.clear(); _tableId = null; });
