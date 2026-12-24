@@ -1,0 +1,52 @@
+import '../../core/database/pos_database.dart';
+
+class KotRepository {
+  KotRepository(this.database);
+  final PosDatabase database;
+
+  Future<List<Map<String, Object?>>> loadActiveTickets() async {
+    final tickets = await database.raw.rawQuery('''
+      SELECT k.id, k.ticket_no, k.status, k.created_at,
+        o.order_no, o.order_type, t.name AS table_name,
+        d.name AS department_name
+      FROM kot_tickets k
+      JOIN orders o ON o.id = k.order_id
+      LEFT JOIN dining_tables t ON t.id = o.table_id
+      LEFT JOIN kitchen_departments d ON d.id = k.department_id
+      WHERE k.status NOT IN ('served', 'cancelled')
+      ORDER BY k.created_at ASC
+    ''');
+    final result = <Map<String, Object?>>[];
+    for (final ticket in tickets) {
+      final items = await database.raw.rawQuery('''
+        SELECT ki.id, ki.qty_milli, ki.status, ki.notes,
+          oi.item_name_snapshot, oi.variant_name_snapshot,
+          oi.notes AS item_notes
+        FROM kot_items ki
+        JOIN order_items oi ON oi.id = ki.order_item_id
+        WHERE ki.kot_ticket_id = ?
+        ORDER BY oi.added_at, oi.item_name_snapshot
+      ''', [ticket['id']]);
+      result.add({...ticket, 'items': items});
+    }
+    return result;
+  }
+
+  Future<void> updateTicketStatus(String ticketId, String status) async {
+    const allowed = {'pending', 'preparing', 'ready', 'served', 'cancelled'};
+    if (!allowed.contains(status)) throw ArgumentError('Invalid KOT status.');
+    final now = DateTime.now().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      await txn.update('kot_tickets', {'status': status},
+        where: 'id = ?', whereArgs: [ticketId]);
+      await txn.update('kot_items', {'status': status},
+        where: 'kot_ticket_id = ?', whereArgs: [ticketId]);
+      final rows = await txn.query('kot_tickets',
+        columns: ['order_id'], where: 'id = ?', whereArgs: [ticketId], limit: 1);
+      if (rows.isNotEmpty) {
+        await txn.update('orders', {'updated_at': now},
+          where: 'id = ?', whereArgs: [rows.first['order_id']]);
+      }
+    });
+  }
+}
