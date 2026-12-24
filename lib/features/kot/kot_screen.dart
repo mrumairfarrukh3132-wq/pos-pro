@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
-import '../../core/database/pos_database.dart';
 import 'kot_repository.dart';
 
 class KotScreen extends ConsumerStatefulWidget {
