@@ -42,6 +42,13 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   int _toMinor(String value) => ((double.tryParse(value) ?? 0) * 100).round();
   int _toBasisPoints(String value) => ((double.tryParse(value) ?? 0) * 100).round();
   BillingTotals get _totals => BillingTotals.calculate(subtotalMinor: _total, discountType: _discountType, discountValue: _discountType == 'percent' ? _toBasisPoints(_discountController.text) : _toMinor(_discountController.text), taxBasisPoints: _toBasisPoints(_taxController.text), serviceBasisPoints: _toBasisPoints(_serviceController.text));
+  BillingTotals? get _validTotals {
+    try { return _totals; } on ArgumentError { return null; }
+  }
+  bool get _adjustmentValid => _validTotals != null;
+  BillingTotals get _displayTotals => _validTotals ?? BillingTotals(
+    subtotalMinor: _total, discountMinor: 0, taxMinor: 0, serviceChargeMinor: 0,
+  );
   String _format(int minor) => 'Rs ${_money.format(minor / 100)}';
 
   @override
@@ -158,7 +165,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       Row(children: [
         Expanded(child: Text('Cart (${_cart.fold<int>(0, (s, l) => s + l.quantity)} items)',
           style: Theme.of(context).textTheme.titleMedium)),
-        Text(_format(_totals.totalMinor), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        Text(_format(_displayTotals.totalMinor), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
       ]),
       if (_cart.isNotEmpty)
         Padding(
@@ -182,14 +189,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             ]),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               Text('Subtotal ${_format(_total)}'),
-              Text('Discount -${_format(_totals.discountMinor)}'),
+              Text('Discount -${_format(_displayTotals.discountMinor)}'),
             ]),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Tax ${_format(_totals.taxMinor)}'),
-              Text('Service ${_format(_totals.serviceChargeMinor)}'),
+              Text('Tax ${_format(_displayTotals.taxMinor)}'),
+              Text('Service ${_format(_displayTotals.serviceChargeMinor)}'),
             ]),
           ]),
         ),
+      if (_cart.isNotEmpty && !_adjustmentValid)
+        const Align(alignment: Alignment.centerLeft, child: Text('Discount subtotal se zyada ya rate invalid hai.', style: TextStyle(color: Colors.red))),
       if (_cart.isNotEmpty)
         SizedBox(height: 108, child: ListView.builder(
           itemCount: _cart.length,
@@ -210,7 +219,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           },
         )),
       SizedBox(width: double.infinity, child: FilledButton.icon(
-        onPressed: _cart.isEmpty || _saving ? null : _checkout,
+        onPressed: _cart.isEmpty || _saving || !_adjustmentValid ? null : _checkout,
         icon: const Icon(Icons.payment),
         label: Text(_saving ? 'Saving...' : 'Checkout • ${_format(_totals.totalMinor)}'),
       )),
@@ -221,8 +230,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (_orderType == 'dine_in' && _tableId == null) {
       _message('Dine-in ke liye pehle free table select karein.'); return;
     }
-    late final BillingTotals totals;
-    try { totals = _totals; } catch (error) { _message('Adjustment ghalat hai: $error'); return; }
+    final totals = _validTotals;
+    if (totals == null) { _message('Discount, tax ya service charge ki value check karein.'); return; }
     final drafts = <_PaymentDraft>[_PaymentDraft(totals.totalMinor)];
     final result = await showDialog<List<({int amount, String method})>>(
       context: context,
