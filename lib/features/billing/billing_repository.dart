@@ -26,15 +26,20 @@ class BillingRepository {
     required List<CartLine> cart,
     required String orderType,
     String? tableId,
-    required String paymentMethod,
-    required int paymentMinor,
+    required List<({String method, int amountMinor})> payments,
   }) async {
     if (cart.isEmpty) throw ArgumentError('Cart is empty.');
     if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
     if (orderType == 'dine_in' && tableId == null) throw ArgumentError('Select a table for dine-in.');
-    if (paymentMinor < 0) throw ArgumentError('Payment cannot be negative.');
+    if (payments.any((payment) => payment.amountMinor < 0)) {
+      throw ArgumentError('Payment cannot be negative.');
+    }
     final total = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
-    if (paymentMinor > total) throw ArgumentError('Payment cannot exceed bill total.');
+    final paymentMinor = payments.fold<int>(0, (sum, payment) => sum + payment.amountMinor);
+    if (paymentMinor > total) throw ArgumentError('Payments cannot exceed bill total.');
+    if (payments.any((payment) => payment.amountMinor > 0 && payment.method.trim().isEmpty)) {
+      throw ArgumentError('Select a method for every payment.');
+    }
     final now = DateTime.now().toUtc().toIso8601String();
     final orderId = _uuid.v4();
     final billId = _uuid.v4();
@@ -73,10 +78,10 @@ class BillingRepository {
           'unit_price_minor': line.unitPriceMinor, 'line_total_minor': lineTotal,
         });
       }
-      if (paymentMinor > 0) {
+      for (final payment in payments.where((payment) => payment.amountMinor > 0)) {
         await txn.insert('payments', {
-          'id': _uuid.v4(), 'bill_id': billId, 'method': paymentMethod,
-          'amount_minor': paymentMinor, 'status': 'captured', 'received_at': now,
+          'id': _uuid.v4(), 'bill_id': billId, 'method': payment.method,
+          'amount_minor': payment.amountMinor, 'status': 'captured', 'received_at': now,
         });
       }
       if (tableId != null) {
