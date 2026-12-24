@@ -8,7 +8,7 @@ class PosDatabase {
   final Database _db;
   Database get raw => _db;
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
@@ -96,7 +96,7 @@ class PosDatabase {
     )''',
     '''CREATE TABLE menu_items (
       id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-      category_id TEXT REFERENCES categories(id) ON DELETE RESTRICT, name TEXT NOT NULL,
+      category_id TEXT REFERENCES categories(id) ON DELETE RESTRICT,\n      kitchen_department_id TEXT REFERENCES kitchen_departments(id) ON DELETE SET NULL, name TEXT NOT NULL,
       description TEXT, image_path TEXT, is_available INTEGER NOT NULL DEFAULT 1
     )''',
     '''CREATE TABLE item_variants (
