@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/database/database_provider.dart';
+import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
 import 'billing_repository.dart';
 
@@ -114,7 +115,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         trailing: IconButton(
           icon: const Icon(Icons.add_circle, color: Color(0xFF6C63FF)),
           onPressed: price <= 0 ? null : () => setState(() {
-            final existing = _cart.where((line) => line.item.id == item.id).firstOrNull;
+            CartLine? existing;
+            for (final line in _cart) {
+              if (line.item.id == item.id) { existing = line; break; }
+            }
             if (existing == null) _cart.add(CartLine(item: item, unitPriceMinor: price));
             else existing.quantity++;
           }),

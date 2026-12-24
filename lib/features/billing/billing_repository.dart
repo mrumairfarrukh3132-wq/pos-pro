@@ -50,10 +50,16 @@ class BillingRepository {
         'order_type': orderType, 'table_id': tableId, 'status': 'open',
         'opened_at': now, 'updated_at': now,
       });
-      var subtotal = 0;
+      final subtotal = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
+      final status = paymentMinor == 0 ? 'unpaid' : paymentMinor == total ? 'paid' : 'partial';
+      await txn.insert('bills', {
+        'id': billId, 'branch_id': branchId, 'order_id': orderId,
+        'bill_no': billNo, 'subtotal_minor': subtotal, 'discount_minor': 0,
+        'tax_minor': 0, 'service_charge_minor': 0, 'total_minor': total,
+        'status': status, 'created_at': now, 'posted_at': now,
+      });
       for (final line in cart) {
         final lineTotal = line.lineTotalMinor;
-        subtotal += lineTotal;
         final orderItemId = _uuid.v4();
         await txn.insert('order_items', {
           'id': orderItemId, 'order_id': orderId, 'menu_item_id': line.item.id,
@@ -67,13 +73,6 @@ class BillingRepository {
           'unit_price_minor': line.unitPriceMinor, 'line_total_minor': lineTotal,
         });
       }
-      final status = paymentMinor == 0 ? 'unpaid' : paymentMinor == total ? 'paid' : 'partial';
-      await txn.insert('bills', {
-        'id': billId, 'branch_id': branchId, 'order_id': orderId,
-        'bill_no': billNo, 'subtotal_minor': subtotal, 'discount_minor': 0,
-        'tax_minor': 0, 'service_charge_minor': 0, 'total_minor': total,
-        'status': status, 'created_at': now, 'posted_at': now,
-      });
       if (paymentMinor > 0) {
         await txn.insert('payments', {
           'id': _uuid.v4(), 'bill_id': billId, 'method': paymentMethod,
