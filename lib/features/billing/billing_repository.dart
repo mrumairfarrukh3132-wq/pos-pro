@@ -1,0 +1,100 @@
+import 'package:uuid/uuid.dart';
+import '../../core/database/pos_database.dart';
+import '../menu/menu_repository.dart';
+
+class CartLine {
+  CartLine({required this.item, required this.unitPriceMinor, this.quantity = 1});
+  final MenuItem item;
+  final int unitPriceMinor;
+  int quantity;
+  int get lineTotalMinor => unitPriceMinor * quantity;
+}
+
+class CheckoutResult {
+  const CheckoutResult({required this.billNo, required this.totalMinor, required this.paidMinor, required this.status});
+  final int billNo, totalMinor, paidMinor;
+  final String status;
+}
+
+class BillingRepository {
+  BillingRepository(this.database);
+  final PosDatabase database;
+  static const _uuid = Uuid();
+
+  Future<CheckoutResult> checkout({
+    required String branchId,
+    required List<CartLine> cart,
+    required String orderType,
+    String? tableId,
+    required String paymentMethod,
+    required int paymentMinor,
+  }) async {
+    if (cart.isEmpty) throw ArgumentError('Cart is empty.');
+    if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
+    if (orderType == 'dine_in' && tableId == null) throw ArgumentError('Select a table for dine-in.');
+    if (paymentMinor < 0) throw ArgumentError('Payment cannot be negative.');
+    final total = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
+    if (paymentMinor > total) throw ArgumentError('Payment cannot exceed bill total.');
+    final now = DateTime.now().toUtc().toIso8601String();
+    final orderId = _uuid.v4();
+    final billId = _uuid.v4();
+    return database.transaction((txn) async {
+      final orderRows = await txn.rawQuery(
+        'SELECT COALESCE(MAX(order_no), 0) + 1 AS next_no FROM orders WHERE branch_id = ?', [branchId]);
+      final billRows = await txn.rawQuery(
+        'SELECT COALESCE(MAX(bill_no), 0) + 1 AS next_no FROM bills WHERE branch_id = ?', [branchId]);
+      final orderNo = orderRows.first['next_no']! as int;
+      final billNo = billRows.first['next_no']! as int;
+      await txn.insert('orders', {
+        'id': orderId, 'branch_id': branchId, 'order_no': orderNo,
+        'order_type': orderType, 'table_id': tableId, 'status': 'open',
+        'opened_at': now, 'updated_at': now,
+      });
+      var subtotal = 0;
+      for (final line in cart) {
+        final lineTotal = line.lineTotalMinor;
+        subtotal += lineTotal;
+        final orderItemId = _uuid.v4();
+        await txn.insert('order_items', {
+          'id': orderItemId, 'order_id': orderId, 'menu_item_id': line.item.id,
+          'item_name_snapshot': line.item.name, 'qty_milli': line.quantity * 1000,
+          'unit_price_minor': line.unitPriceMinor, 'discount_minor': 0,
+          'tax_minor': 0, 'status': 'new', 'added_at': now,
+        });
+        await txn.insert('bill_items', {
+          'id': _uuid.v4(), 'bill_id': billId, 'order_item_id': orderItemId,
+          'item_name_snapshot': line.item.name, 'qty_milli': line.quantity * 1000,
+          'unit_price_minor': line.unitPriceMinor, 'line_total_minor': lineTotal,
+        });
+      }
+      final status = paymentMinor == 0 ? 'unpaid' : paymentMinor == total ? 'paid' : 'partial';
+      await txn.insert('bills', {
+        'id': billId, 'branch_id': branchId, 'order_id': orderId,
+        'bill_no': billNo, 'subtotal_minor': subtotal, 'discount_minor': 0,
+        'tax_minor': 0, 'service_charge_minor': 0, 'total_minor': total,
+        'status': status, 'created_at': now, 'posted_at': now,
+      });
+      if (paymentMinor > 0) {
+        await txn.insert('payments', {
+          'id': _uuid.v4(), 'bill_id': billId, 'method': paymentMethod,
+          'amount_minor': paymentMinor, 'status': 'captured', 'received_at': now,
+        });
+      }
+      if (tableId != null) {
+        await txn.update('dining_tables', {'status': 'occupied'},
+          where: 'id = ?', whereArgs: [tableId]);
+      }
+      return CheckoutResult(billNo: billNo, totalMinor: total,
+        paidMinor: paymentMinor, status: status);
+    });
+  }
+
+  Future<List<Map<String, Object?>>> availableTables(String branchId) async {
+    return database.raw.rawQuery('''
+      SELECT t.id, t.name, h.name AS hall_name, t.capacity
+      FROM dining_tables t JOIN halls h ON h.id = t.hall_id
+      WHERE h.branch_id = ? AND t.status = 'free'
+      ORDER BY h.sort_order, t.name
+    ''', [branchId]);
+  }
+}

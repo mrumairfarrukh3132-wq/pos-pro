@@ -1,0 +1,221 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../core/database/database_provider.dart';
+import '../menu/menu_repository.dart';
+import 'billing_repository.dart';
+
+class BillingScreen extends ConsumerStatefulWidget {
+  const BillingScreen({super.key});
+  @override ConsumerState<BillingScreen> createState() => _BillingScreenState();
+}
+
+class _BillingScreenState extends ConsumerState<BillingScreen> {
+  MenuRepository? _menuRepo;
+  BillingRepository? _billingRepo;
+  MenuData? _menu;
+  List<Map<String, Object?>> _tables = [];
+  final List<CartLine> _cart = [];
+  String _channel = 'dine_in';
+  String _orderType = 'dine_in';
+  String? _tableId;
+  String _paymentMethod = 'cash';
+  bool _loading = true;
+  bool _saving = false;
+  String? _branchId;
+  final _money = NumberFormat('#,##0.00');
+
+  int get _total => _cart.fold(0, (sum, line) => sum + line.lineTotalMinor);
+  String _format(int minor) => 'Rs ${_money.format(minor / 100)}';
+
+  @override
+  void initState() { super.initState(); }
+
+  Future<void> _load(PosDatabase database) async {
+    _menuRepo ??= MenuRepository(database);
+    _billingRepo ??= BillingRepository(database);
+    final menu = await _menuRepo!.load();
+    final tables = await _billingRepo!.availableTables(menu.branchId);
+    if (!mounted) return;
+    setState(() { _menu = menu; _tables = tables; _branchId = menu.branchId; _loading = false; });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('New sale')),
+      body: ref.watch(posDatabaseProvider).when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Database error: $e')),
+        data: (db) {
+          if (_menu == null && _loading) { _load(db); }
+          if (_loading) return const Center(child: CircularProgressIndicator());
+          final categories = _menu!.categories.where((c) => c.active).toList();
+          final items = _menu!.items.where((i) => i.available &&
+            (_channel == 'dine_in' ? i.channelPrices.containsKey('dine_in') || i.variants.isNotEmpty
+            : i.channelPrices.containsKey(_channel))).toList();
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Wrap(spacing: 8, children: [
+                ChoiceChip(label: const Text('Dine-in'), selected: _orderType == 'dine_in',
+                  onSelected: (_) => setState(() { _orderType = 'dine_in'; _channel = 'dine_in'; })),
+                ChoiceChip(label: const Text('Takeaway'), selected: _orderType == 'takeaway',
+                  onSelected: (_) => setState(() { _orderType = 'takeaway'; _channel = 'takeaway'; _tableId = null; })),
+                ChoiceChip(label: const Text('Delivery'), selected: _orderType == 'delivery',
+                  onSelected: (_) => setState(() { _orderType = 'delivery'; _channel = 'delivery'; _tableId = null; })),
+              ]),
+            ),
+            if (_orderType == 'dine_in')
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: DropdownButtonFormField<String>(
+                  value: _tableId,
+                  decoration: const InputDecoration(labelText: 'Select free table'),
+                  items: _tables.map((t) => DropdownMenuItem(
+                    value: t['id']! as String,
+                    child: Text('${t['hall_name']} • ${t['name']} • ${t['capacity']} seats'),
+                  )).toList(),
+                  onChanged: (value) => setState(() => _tableId = value),
+                ),
+              ),
+            const SizedBox(height: 6),
+            Expanded(child: items.isEmpty
+              ? const Center(child: Text('No available menu items for this order type. Add items and prices in Menu Management.'))
+              : ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  children: [
+                    if (categories.isNotEmpty)
+                      ...categories.map((category) {
+                        final categoryItems = items.where((i) => i.categoryId == category.id).toList();
+                        if (categoryItems.isEmpty) return const SizedBox.shrink();
+                        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(category.name, style: Theme.of(context).textTheme.titleMedium)),
+                          ...categoryItems.map(_itemTile),
+                        ]);
+                      }),
+                    ...items.where((i) => i.categoryId.isEmpty).map(_itemTile),
+                  ],
+                )),
+            _cartPanel(),
+          ]);
+        },
+      ),
+    );
+  }
+
+  Widget _itemTile(MenuItem item) {
+    final price = item.channelPrices[_channel] ?? item.displayPrice;
+    return Card(
+      child: ListTile(
+        title: Text(item.name),
+        subtitle: Text(_format(price) + (item.variants.isNotEmpty ? ' • ${item.variants.length} sizes' : '')),
+        trailing: IconButton(
+          icon: const Icon(Icons.add_circle, color: Color(0xFF6C63FF)),
+          onPressed: price <= 0 ? null : () => setState(() {
+            final existing = _cart.where((line) => line.item.id == item.id).firstOrNull;
+            if (existing == null) _cart.add(CartLine(item: item, unitPriceMinor: price));
+            else existing.quantity++;
+          }),
+        ),
+      ),
+    );
+  }
+
+  Widget _cartPanel() => Container(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+      border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+    ),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Row(children: [
+        Expanded(child: Text('Cart (${_cart.fold<int>(0, (s, l) => s + l.quantity)} items)',
+          style: Theme.of(context).textTheme.titleMedium)),
+        Text(_format(_total), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+      ]),
+      if (_cart.isNotEmpty)
+        SizedBox(height: 108, child: ListView.builder(
+          itemCount: _cart.length,
+          itemBuilder: (context, index) {
+            final line = _cart[index];
+            return Row(children: [
+              Expanded(child: Text(line.item.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              IconButton(onPressed: () => setState(() {
+                if (line.quantity > 1) line.quantity--; else _cart.removeAt(index);
+              }), icon: const Icon(Icons.remove_circle_outline)),
+              Text('${line.quantity}'),
+              IconButton(onPressed: () => setState(() => line.quantity++), icon: const Icon(Icons.add_circle_outline)),
+            ]);
+          },
+        )),
+      SizedBox(width: double.infinity, child: FilledButton.icon(
+        onPressed: _cart.isEmpty || _saving ? null : _checkout,
+        icon: const Icon(Icons.payment),
+        label: Text(_saving ? 'Saving...' : 'Checkout • ${_format(_total)}'),
+      )),
+    ]),
+  );
+
+  Future<void> _checkout() async {
+    if (_orderType == 'dine_in' && _tableId == null) {
+      _message('Dine-in ke liye pehle free table select karein.'); return;
+    }
+    final payment = TextEditingController(text: (_total / 100).toStringAsFixed(2));
+    var method = _paymentMethod;
+    final result = await showDialog<({int amount, String method})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Payment'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Bill total: ${_format(_total)}'),
+          TextField(controller: payment, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Received amount', helperText: '0 for unpaid or less than total for partial payment')),
+          DropdownButtonFormField<String>(
+            value: method, decoration: const InputDecoration(labelText: 'Payment method'),
+            items: const [
+              DropdownMenuItem(value: 'cash', child: Text('Cash')),
+              DropdownMenuItem(value: 'card', child: Text('Card')),
+              DropdownMenuItem(value: 'bank', child: Text('Bank transfer')),
+              DropdownMenuItem(value: 'jazzcash', child: Text('JazzCash')),
+              DropdownMenuItem(value: 'easypaisa', child: Text('Easypaisa')),
+            ],
+            onChanged: (v) => setDialog(() => method = v ?? 'cash'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () {
+            final parsed = double.tryParse(payment.text.trim());
+            if (parsed == null || parsed < 0) return;
+            Navigator.pop(ctx, (amount: (parsed * 100).round(), method: method));
+          }, child: const Text('Confirm sale')),
+        ],
+      )),
+    );
+    payment.dispose();
+    if (result == null) return;
+    setState(() => _saving = true);
+    try {
+      final saved = await _billingRepo!.checkout(
+        branchId: _branchId!, cart: _cart, orderType: _orderType,
+        tableId: _tableId, paymentMethod: result.method, paymentMinor: result.amount,
+      );
+      if (!mounted) return;
+      setState(() { _saving = false; _cart.clear(); _tableId = null; });
+      _message('Bill #${saved.billNo} saved • ${saved.status.toUpperCase()} • ${_format(saved.totalMinor)}');
+      final db = await ref.read(posDatabaseProvider.future);
+      final tables = await _billingRepo!.availableTables(_branchId!);
+      if (mounted) setState(() => _tables = tables);
+      await _load(db);
+    } catch (error) {
+      if (mounted) setState(() => _saving = false);
+      _message('Sale save nahi hui: $error');
+    }
+  }
+
+  void _message(String message) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
