@@ -194,7 +194,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         final variants = _parseLines(variantsController.text);
         final addons = _parseLines(addonsController.text);
         await _repository!.saveItem(id: item?.id, branchId: data.branchId, name: name.text,
-          categoryId: categoryId, channelPrices: prices, description: description.text,
+          categoryId: categoryId, kitchenDepartmentId: kitchenDepartmentId,\n          channelPrices: prices, description: description.text,
           available: available,
           variants: variants.map((v) => (name: v.$1, priceMinor: v.$2)).toList(),
           addons: addons.map((v) => (name: v.$1, priceDeltaMinor: v.$2)).toList());
