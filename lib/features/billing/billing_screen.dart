@@ -20,7 +20,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   String _channel = 'dine_in';
   String _orderType = 'dine_in';
   String? _tableId;
-  String _paymentMethod = 'cash';
   bool _loading = true;
   bool _saving = false;
   String? _branchId;
@@ -119,8 +118,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             for (final line in _cart) {
               if (line.item.id == item.id) { existing = line; break; }
             }
-            if (existing == null) _cart.add(CartLine(item: item, unitPriceMinor: price));
-            else existing.quantity++;
+            if (existing == null) {
+              _cart.add(CartLine(item: item, unitPriceMinor: price));
+            } else {
+              existing.quantity++;
+            }
           }),
         ),
       ),
@@ -147,7 +149,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             return Row(children: [
               Expanded(child: Text(line.item.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
               IconButton(onPressed: () => setState(() {
-                if (line.quantity > 1) line.quantity--; else _cart.removeAt(index);
+                if (line.quantity > 1) {
+                  line.quantity--;
+                } else {
+                  _cart.removeAt(index);
+                }
               }), icon: const Icon(Icons.remove_circle_outline)),
               Text('${line.quantity}'),
               IconButton(onPressed: () => setState(() => line.quantity++), icon: const Icon(Icons.add_circle_outline)),
