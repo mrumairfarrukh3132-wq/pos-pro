@@ -8,7 +8,7 @@ class PosDatabase {
   final Database _db;
   Database get raw => _db;
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
@@ -39,6 +39,9 @@ class PosDatabase {
             'ALTER TABLE menu_items ADD COLUMN kitchen_department_id TEXT REFERENCES kitchen_departments(id) ON DELETE SET NULL',
           );
         }
+        if (oldVersion < 3 && newVersion >= 3) {
+          await database.execute(_printerProfilesTable);
+        }
       },
     );
     return PosDatabase._(db);
@@ -52,6 +55,21 @@ class PosDatabase {
     await _db.close();
     _instance = null;
   }
+
+  static const String _printerProfilesTable = '''CREATE TABLE printer_profiles (
+    id TEXT PRIMARY KEY,
+    branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
+    connection_type TEXT NOT NULL CHECK(connection_type IN ('network','bluetooth','ble','usb')),
+    address TEXT NOT NULL,
+    port INTEGER NOT NULL DEFAULT 9100 CHECK(port > 0 AND port <= 65535),
+    usb_platform TEXT,
+    paper_width INTEGER NOT NULL DEFAULT 80 CHECK(paper_width IN (58,80)),
+    document_type TEXT NOT NULL DEFAULT 'both' CHECK(document_type IN ('bill','kot','both')),
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    UNIQUE(branch_id, name)
+  )''';
 
   static const List<String> _schema = [
     '''CREATE TABLE businesses (
@@ -303,6 +321,7 @@ class PosDatabase {
       id TEXT PRIMARY KEY, file_path TEXT NOT NULL, schema_version INTEGER NOT NULL,
       created_at TEXT NOT NULL, checksum TEXT NOT NULL, status TEXT NOT NULL
     )''',
+    _printerProfilesTable,
     'CREATE INDEX idx_orders_branch_status ON orders(branch_id, status)',
     'CREATE INDEX idx_orders_opened_at ON orders(opened_at)',
     'CREATE INDEX idx_order_items_order ON order_items(order_id)',
