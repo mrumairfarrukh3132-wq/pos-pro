@@ -6,6 +6,7 @@ import 'features/menu/menu_screen.dart';
 import 'features/settings/restaurant_settings_screen.dart';
 import 'features/tables/tables_screen.dart';
 import 'features/billing/billing_screen.dart';
+import 'features/kot/kot_screen.dart';
 class PosProApp extends StatelessWidget {
  const PosProApp({super.key});
  @override Widget build(BuildContext context) {
@@ -15,6 +16,7 @@ class PosProApp extends StatelessWidget {
    GoRoute(path:'/menu',builder:(context,state)=>const MenuScreen()),
    GoRoute(path:'/tables',builder:(context,state)=>const TablesScreen()),
    GoRoute(path:'/billing',builder:(context,state)=>const BillingScreen()),
+   GoRoute(path:'/kot',builder:(context,state)=>const KotScreen()),
   ]);
   return MaterialApp.router(title:'POS PRO',debugShowCheckedModeBanner:false,theme:AppTheme.light,darkTheme:AppTheme.dark,themeMode:ThemeMode.system,routerConfig:router);
  }
