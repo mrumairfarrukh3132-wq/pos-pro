@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/dashboard/dashboard_screen.dart';
+import 'features/settings/restaurant_settings_screen.dart';
 
 class PosProApp extends StatelessWidget {
   const PosProApp({super.key});
@@ -14,6 +15,10 @@ class PosProApp extends StatelessWidget {
         GoRoute(
           path: '/',
           builder: (context, state) => const DashboardScreen(),
+        ),
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const RestaurantSettingsScreen(),
         ),
       ],
     );
