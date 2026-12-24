@@ -35,7 +35,7 @@ class MenuItem {
 }
 
 class MenuData {
-  const MenuData({required this.categories, required this.items, required this.branchId});
+  const MenuData({required this.categories, required this.items, required this.branchId, required this.departments});
   final List<MenuCategory> categories;
   final List<MenuItem> items;
   final List<({String id, String name})> departments;
@@ -100,6 +100,7 @@ class MenuRepository {
         id: r['id']! as String, name: r['name']! as String,
         active: (r['is_active'] as int? ?? 1) == 1)).toList(),
       items: items,
+      departments: departmentRows.map((r) => (id: r['id']! as String, name: r['name']! as String)).toList(),
     );
   }
 
@@ -139,6 +140,7 @@ class MenuRepository {
       } else {
         await txn.update('menu_items', {
           'category_id': categoryId.isEmpty ? null : categoryId,
+          'kitchen_department_id': kitchenDepartmentId,
           'name': clean, 'description': description.trim(),
           'is_available': available ? 1 : 0,
         }, where: 'id = ?', whereArgs: [id]);
