@@ -4,17 +4,33 @@ import '../../core/database/pos_database.dart';
 
 class MenuCategory {
   const MenuCategory({required this.id, required this.name, required this.active});
-  final String id;
-  final String name;
+  final String id, name;
   final bool active;
+}
+
+class MenuVariant {
+  const MenuVariant({required this.id, required this.name, required this.priceMinor});
+  final String id, name;
+  final int priceMinor;
+}
+
+class MenuAddon {
+  const MenuAddon({required this.name, required this.priceDeltaMinor});
+  final String name;
+  final int priceDeltaMinor;
 }
 
 class MenuItem {
   const MenuItem({required this.id, required this.name, required this.categoryId,
-    required this.priceMinor, required this.available, this.description = ''});
+    required this.description, required this.available, required this.channelPrices,
+    required this.variants, required this.addons});
   final String id, name, categoryId, description;
-  final int priceMinor;
   final bool available;
+  final Map<String, int> channelPrices;
+  final List<MenuVariant> variants;
+  final List<MenuAddon> addons;
+  int get displayPrice => channelPrices['dine_in'] ??
+    (variants.isEmpty ? 0 : variants.first.priceMinor);
 }
 
 class MenuData {
@@ -28,6 +44,7 @@ class MenuRepository {
   MenuRepository(this.database);
   final PosDatabase database;
   static const _uuid = Uuid();
+  static const channels = ['dine_in', 'takeaway', 'delivery'];
 
   Future<MenuData> load() async {
     final db = database.raw;
@@ -36,26 +53,48 @@ class MenuRepository {
     final branchId = branches.first['id']! as String;
     final categoryRows = await db.query('categories',
       where: 'branch_id = ?', whereArgs: [branchId], orderBy: 'sort_order, name');
-    final itemRows = await db.rawQuery('''
-      SELECT m.id, m.name, m.category_id, m.description, m.is_available,
-        COALESCE((SELECT ip.price_minor FROM item_prices ip
-          WHERE ip.item_id = m.id AND ip.channel = 'dine_in'
-          ORDER BY ip.effective_from DESC LIMIT 1),
-          (SELECT iv.price_minor FROM item_variants iv
-          WHERE iv.item_id = m.id AND iv.is_active = 1 LIMIT 1), 0) AS price_minor
-      FROM menu_items m WHERE m.branch_id = ? ORDER BY m.name
-    ''', [branchId]);
+    final itemRows = await db.query('menu_items',
+      where: 'branch_id = ?', whereArgs: [branchId], orderBy: 'name');
+    final items = <MenuItem>[];
+    for (final row in itemRows) {
+      final itemId = row['id']! as String;
+      final priceRows = await db.rawQuery('''
+        SELECT p.channel, p.price_minor FROM item_prices p
+        WHERE p.item_id = ? AND p.effective_from = (
+          SELECT MAX(p2.effective_from) FROM item_prices p2
+          WHERE p2.item_id = p.item_id AND p2.channel = p.channel
+        )
+      ''', [itemId]);
+      final variantRows = await db.query('item_variants',
+        where: 'item_id = ? AND is_active = 1', whereArgs: [itemId]);
+      final groupRows = await db.query('modifier_groups',
+        where: 'item_id = ?', whereArgs: [itemId]);
+      final addons = <MenuAddon>[];
+      for (final group in groupRows) {
+        final modifierRows = await db.query('modifiers',
+          where: 'group_id = ?', whereArgs: [group['id']]);
+        addons.addAll(modifierRows.map((m) => MenuAddon(
+          name: m['name']! as String,
+          priceDeltaMinor: m['price_delta_minor'] as int? ?? 0)));
+      }
+      items.add(MenuItem(
+        id: itemId, name: row['name']! as String,
+        categoryId: row['category_id'] as String? ?? '',
+        description: row['description'] as String? ?? '',
+        available: (row['is_available'] as int? ?? 1) == 1,
+        channelPrices: {for (final p in priceRows) p['channel']! as String: p['price_minor']! as int},
+        variants: variantRows.map((v) => MenuVariant(
+          id: v['id']! as String, name: v['name']! as String,
+          priceMinor: v['price_minor']! as int)).toList(),
+        addons: addons,
+      ));
+    }
     return MenuData(
       branchId: branchId,
       categories: categoryRows.map((r) => MenuCategory(
         id: r['id']! as String, name: r['name']! as String,
         active: (r['is_active'] as int? ?? 1) == 1)).toList(),
-      items: itemRows.map((r) => MenuItem(
-        id: r['id']! as String, name: r['name']! as String,
-        categoryId: r['category_id'] as String? ?? '',
-        description: r['description'] as String? ?? '',
-        priceMinor: r['price_minor'] as int? ?? 0,
-        available: (r['is_available'] as int? ?? 1) == 1)).toList(),
+      items: items,
     );
   }
 
@@ -68,12 +107,20 @@ class MenuRepository {
     });
   }
 
-  Future<void> saveItem({String? id, required String branchId, required String name,
-    required String categoryId, required int priceMinor, required String description,
-    required bool available}) async {
+  Future<void> saveItem({
+    String? id, required String branchId, required String name,
+    required String categoryId, required Map<String, int> channelPrices,
+    required String description, required bool available,
+    required List<({String name, int priceMinor})> variants,
+    required List<({String name, int priceDeltaMinor})> addons,
+  }) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Item name is required.');
-    if (priceMinor < 0) throw ArgumentError('Price cannot be negative.');
+    if (channelPrices.values.any((price) => price < 0) ||
+        variants.any((v) => v.priceMinor < 0) ||
+        addons.any((a) => a.priceDeltaMinor < 0)) {
+      throw ArgumentError('Prices cannot be negative.');
+    }
     final itemId = id ?? _uuid.v4();
     await database.transaction((txn) async {
       if (id == null) {
@@ -90,11 +137,44 @@ class MenuRepository {
           'is_available': available ? 1 : 0,
         }, where: 'id = ?', whereArgs: [id]);
       }
-      await txn.insert('item_prices', {
-        'id': _uuid.v4(), 'item_id': itemId, 'channel': 'dine_in',
-        'price_minor': priceMinor,
-        'effective_from': DateTime.now().toUtc().toIso8601String(),
-      });
+      final timestamp = DateTime.now().toUtc().toIso8601String();
+      for (final channel in channels) {
+        final price = channelPrices[channel];
+        if (price != null) {
+          await txn.insert('item_prices', {
+            'id': _uuid.v4(), 'item_id': itemId, 'channel': channel,
+            'price_minor': price, 'effective_from': timestamp,
+          });
+        }
+      }
+      await txn.delete('item_variants', where: 'item_id = ?', whereArgs: [itemId]);
+      for (final variant in variants) {
+        if (variant.name.trim().isEmpty) continue;
+        await txn.insert('item_variants', {
+          'id': _uuid.v4(), 'item_id': itemId, 'name': variant.name.trim(),
+          'price_minor': variant.priceMinor, 'is_active': 1,
+        });
+      }
+      final oldGroups = await txn.query('modifier_groups',
+        columns: ['id'], where: 'item_id = ?', whereArgs: [itemId]);
+      for (final group in oldGroups) {
+        await txn.delete('modifiers', where: 'group_id = ?', whereArgs: [group['id']]);
+      }
+      await txn.delete('modifier_groups', where: 'item_id = ?', whereArgs: [itemId]);
+      final validAddons = addons.where((a) => a.name.trim().isNotEmpty).toList();
+      if (validAddons.isNotEmpty) {
+        final groupId = _uuid.v4();
+        await txn.insert('modifier_groups', {
+          'id': groupId, 'item_id': itemId, 'name': 'Add-ons',
+          'min_select': 0, 'max_select': validAddons.length,
+        });
+        for (final addon in validAddons) {
+          await txn.insert('modifiers', {
+            'id': _uuid.v4(), 'group_id': groupId, 'name': addon.name.trim(),
+            'price_delta_minor': addon.priceDeltaMinor,
+          });
+        }
+      }
     });
   }
 }
