@@ -23,8 +23,8 @@ class MenuAddon {
 class MenuItem {
   const MenuItem({required this.id, required this.name, required this.categoryId,
     required this.description, required this.available, required this.channelPrices,
-    required this.variants, required this.addons});
-  final String id, name, categoryId, description;
+    required this.variants, required this.addons, this.kitchenDepartmentId});
+  final String id, name, categoryId, description;\n  final String? kitchenDepartmentId;
   final bool available;
   final Map<String, int> channelPrices;
   final List<MenuVariant> variants;
@@ -36,7 +36,7 @@ class MenuItem {
 class MenuData {
   const MenuData({required this.categories, required this.items, required this.branchId});
   final List<MenuCategory> categories;
-  final List<MenuItem> items;
+  final List<MenuItem> items;\n  final List<({String id, String name})> departments;
   final String branchId;
 }
 
@@ -51,7 +51,7 @@ class MenuRepository {
     final branches = await db.query('branches', limit: 1);
     if (branches.isEmpty) throw StateError('Restaurant profile is not initialized.');
     final branchId = branches.first['id']! as String;
-    final categoryRows = await db.query('categories',
+    final departmentRows = await db.query('kitchen_departments',\n      where: 'branch_id = ?', whereArgs: [branchId], orderBy: 'name COLLATE NOCASE');\n    final categoryRows = await db.query('categories',
       where: 'branch_id = ?', whereArgs: [branchId], orderBy: 'sort_order, name');
     final itemRows = await db.query('menu_items',
       where: 'branch_id = ?', whereArgs: [branchId], orderBy: 'name');
@@ -78,7 +78,7 @@ class MenuRepository {
           priceDeltaMinor: m['price_delta_minor'] as int? ?? 0)));
       }
       items.add(MenuItem(
-        id: itemId, name: row['name']! as String,
+        id: itemId, name: row['name']! as String,\n        kitchenDepartmentId: row['kitchen_department_id'] as String?,
         categoryId: row['category_id'] as String? ?? '',
         description: row['description'] as String? ?? '',
         available: (row['is_available'] as int? ?? 1) == 1,
@@ -109,7 +109,7 @@ class MenuRepository {
 
   Future<void> saveItem({
     String? id, required String branchId, required String name,
-    required String categoryId, required Map<String, int> channelPrices,
+    required String categoryId, String? kitchenDepartmentId, required Map<String, int> channelPrices,
     required String description, required bool available,
     required List<({String name, int priceMinor})> variants,
     required List<({String name, int priceDeltaMinor})> addons,
