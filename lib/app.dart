@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/dashboard/dashboard_screen.dart';
+import 'features/menu/menu_screen.dart';
 import 'features/settings/restaurant_settings_screen.dart';
 
 class PosProApp extends StatelessWidget {
@@ -10,26 +11,15 @@ class PosProApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final router = GoRouter(
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) => const DashboardScreen(),
-        ),
-        GoRoute(
-          path: '/settings',
-          builder: (context, state) => const RestaurantSettingsScreen(),
-        ),
-      ],
-    );
-
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (context, state) => const DashboardScreen()),
+      GoRoute(path: '/settings', builder: (context, state) => const RestaurantSettingsScreen()),
+      GoRoute(path: '/menu', builder: (context, state) => const MenuScreen()),
+    ]);
     return MaterialApp.router(
-      title: 'POS PRO',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      routerConfig: router,
+      title: 'POS PRO', debugShowCheckedModeBanner: false,
+      theme: AppTheme.light, darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system, routerConfig: router,
     );
   }
 }
