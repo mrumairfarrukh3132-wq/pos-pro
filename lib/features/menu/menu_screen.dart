@@ -131,6 +131,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
       item.addons.map((a) => '${a.name}=${(a.priceDeltaMinor / 100).toStringAsFixed(2)}').join('\n'));
     var categoryId = item?.categoryId ?? (data.categories.where((c) => c.active).isEmpty
       ? '' : data.categories.firstWhere((c) => c.active).id);
+    var kitchenDepartmentId = item?.kitchenDepartmentId ??
+      (data.departments.isEmpty ? null : data.departments.first.id);
     var available = item?.available ?? true;
     final result = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
@@ -147,6 +149,21 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                 DropdownMenuItem(value: c.id, child: Text(c.name))).toList(),
               onChanged: (v) => setDialogState(() => categoryId = v ?? ''),
             ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: kitchenDepartmentId,
+              decoration: const InputDecoration(labelText: 'Kitchen department / KOT station'),
+              items: data.departments.map((d) =>
+                DropdownMenuItem(value: d.id, child: Text(d.name))).toList(),
+              onChanged: (value) => setDialogState(() => kitchenDepartmentId = value),
+            ),
+            if (data.departments.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Align(alignment: Alignment.centerLeft,
+                  child: Text('No kitchen departments yet. Add them from Dashboard → Kitchen departments.',
+                    style: TextStyle(fontSize: 12))),
+              ),
             const SizedBox(height: 12),
             Align(alignment: Alignment.centerLeft, child: Text('Sales channel prices',
               style: Theme.of(context).textTheme.titleSmall)),
@@ -194,7 +211,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         final variants = _parseLines(variantsController.text);
         final addons = _parseLines(addonsController.text);
         await _repository!.saveItem(id: item?.id, branchId: data.branchId, name: name.text,
-          categoryId: categoryId, kitchenDepartmentId: kitchenDepartmentId,\n          channelPrices: prices, description: description.text,
+          categoryId: categoryId, kitchenDepartmentId: kitchenDepartmentId,
+          channelPrices: prices, description: description.text,
           available: available,
           variants: variants.map((v) => (name: v.$1, priceMinor: v.$2)).toList(),
           addons: addons.map((v) => (name: v.$1, priceDeltaMinor: v.$2)).toList());
