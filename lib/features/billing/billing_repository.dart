@@ -27,6 +27,9 @@ class BillingRepository {
     required String orderType,
     String? tableId,
     required List<({String method, int amountMinor})> payments,
+    required int discountMinor,
+    required int taxMinor,
+    required int serviceChargeMinor,
   }) async {
     if (cart.isEmpty) throw ArgumentError('Cart is empty.');
     if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
@@ -34,7 +37,9 @@ class BillingRepository {
     if (payments.any((payment) => payment.amountMinor < 0)) {
       throw ArgumentError('Payment cannot be negative.');
     }
-    final total = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
+    final subtotal = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
+    if (discountMinor < 0 || discountMinor > subtotal || taxMinor < 0 || serviceChargeMinor < 0) throw ArgumentError('Invalid bill adjustments.');
+    final total = subtotal - discountMinor + taxMinor + serviceChargeMinor;
     final paymentMinor = payments.fold<int>(0, (sum, payment) => sum + payment.amountMinor);
     if (paymentMinor > total) throw ArgumentError('Payments cannot exceed bill total.');
     if (payments.any((payment) => payment.amountMinor > 0 && payment.method.trim().isEmpty)) {
@@ -55,14 +60,20 @@ class BillingRepository {
         'order_type': orderType, 'table_id': tableId, 'status': 'open',
         'opened_at': now, 'updated_at': now,
       });
-      final subtotal = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
       final status = paymentMinor == 0 ? 'unpaid' : paymentMinor == total ? 'paid' : 'partial';
       await txn.insert('bills', {
         'id': billId, 'branch_id': branchId, 'order_id': orderId,
-        'bill_no': billNo, 'subtotal_minor': subtotal, 'discount_minor': 0,
-        'tax_minor': 0, 'service_charge_minor': 0, 'total_minor': total,
+        'bill_no': billNo, 'subtotal_minor': subtotal, 'discount_minor': discountMinor,
+        'tax_minor': taxMinor, 'service_charge_minor': serviceChargeMinor, 'total_minor': total,
         'status': status, 'created_at': now, 'posted_at': now,
       });
+      for (final adjustment in <({String type, int amount, String reason})>[
+        if (discountMinor > 0) (type: 'discount', amount: discountMinor, reason: 'Manual checkout discount'),
+        if (taxMinor > 0) (type: 'tax', amount: taxMinor, reason: 'Checkout tax'),
+        if (serviceChargeMinor > 0) (type: 'service_charge', amount: serviceChargeMinor, reason: 'Checkout service charge'),
+      ]) {
+        await txn.insert('bill_adjustments', {'id': _uuid.v4(), 'bill_id': billId, 'type': adjustment.type, 'amount_minor': adjustment.amount, 'reason': adjustment.reason, 'created_at': now});
+      }
       for (final line in cart) {
         final lineTotal = line.lineTotalMinor;
         final orderItemId = _uuid.v4();
