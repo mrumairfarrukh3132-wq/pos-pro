@@ -63,7 +63,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
     var width = 80;
     var purpose = 'both';
     final type = _type(device);
-    final address = _deviceAddress(device);
+    final address = device is NetworkPrinterDevice ? device.host : _deviceAddress(device);
     final usbPlatform = device is UsbPrinterDevice ? device.usbPlatform.name : null;
     final accepted = await showDialog<bool>(
       context: context,
