@@ -35,7 +35,9 @@ class PosDatabase {
       onUpgrade: (database, oldVersion, newVersion) async {
         // Future schema changes must be added as ordered, forward-only migrations.
         if (oldVersion < 2 && newVersion >= 2) {
-          // Reserved for migration 2.
+          await database.execute(
+            'ALTER TABLE menu_items ADD COLUMN kitchen_department_id TEXT REFERENCES kitchen_departments(id) ON DELETE SET NULL',
+          );
         }
       },
     );
