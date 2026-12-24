@@ -1,0 +1,116 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/database/database_provider.dart';
+import 'kitchen_department_repository.dart';
+
+class KitchenDepartmentsScreen extends ConsumerStatefulWidget {
+  const KitchenDepartmentsScreen({super.key});
+
+  @override
+  ConsumerState<KitchenDepartmentsScreen> createState() => _KitchenDepartmentsScreenState();
+}
+
+class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScreen> {
+  Future<List<KitchenDepartment>>? _future;
+  KitchenDepartmentRepository? _repository;
+
+  void _reload() {
+    if (_repository != null) setState(() => _future = _repository!.load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final database = ref.watch(posDatabaseProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kitchen departments')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _edit(),
+        icon: const Icon(Icons.add),
+        label: const Text('Add department'),
+      ),
+      body: database.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(child: Text('Database error: $error')),
+        data: (db) {
+          _repository ??= KitchenDepartmentRepository(db);
+          _future ??= _repository!.load();
+          return FutureBuilder<List<KitchenDepartment>>(
+            future: _future,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Center(child: Text('Could not load departments: ${snapshot.error}'));
+              }
+              final departments = snapshot.data!;
+              if (departments.isEmpty) {
+                return const Center(child: Text('No kitchen departments yet. Add BBQ, Drinks, Chinese, etc.'));
+              }
+              return ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                itemCount: departments.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final department = departments[index];
+                  return Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.soup_kitchen_outlined)),
+                      title: Text(department.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: const Text('Kitchen ticket destination'),
+                      trailing: IconButton(
+                        tooltip: 'Rename department',
+                        onPressed: () => _edit(department),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _edit([KitchenDepartment? department]) async {
+    final controller = TextEditingController(text: department?.name ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(department == null ? 'Add kitchen department' : 'Rename department'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Department name',
+            hintText: 'e.g. BBQ, Chinese, Drinks',
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      await _repository!.save(id: department?.id, name: name);
+      _reload();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(department == null ? 'Department added.' : 'Department renamed.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+}
