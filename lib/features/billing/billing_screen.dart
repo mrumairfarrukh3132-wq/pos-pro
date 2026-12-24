@@ -187,7 +187,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         title: const Text('Split payment'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Bill total: \${_format(_total)}'),
+            Text('Bill total: ${_format(_total)}'),
             const SizedBox(height: 8),
             ...drafts.asMap().entries.map((entry) {
               final index = entry.key;
@@ -196,7 +196,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Column(children: [
                   Row(children: [
-                    Expanded(child: Text('Payment \${index + 1}')),
+                    Expanded(child: Text('Payment ${index + 1}')),
                     if (drafts.length > 1)
                       IconButton(
                         onPressed: () => setDialog(() {
@@ -233,8 +233,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 label: const Text('Add another payment method'),
               ),
             ),
-            Text('Total received: Rs ' +
-              drafts.fold<double>(0, (sum, d) => sum + (double.tryParse(d.controller.text) ?? 0)).toStringAsFixed(2)),
+            Text('Total received: Rs ${drafts.fold<double>(0, (sum, d) => sum + (double.tryParse(d.controller.text) ?? 0)).toStringAsFixed(2)}'),
             const Text('Combined payments cannot exceed the bill total. Use 0 for an unpaid bill.'),
           ]),
         ),
