@@ -74,7 +74,23 @@ class BillingRepository {
       ]) {
         await txn.insert('bill_adjustments', {'id': _uuid.v4(), 'bill_id': billId, 'type': adjustment.type, 'amount_minor': adjustment.amount, 'reason': adjustment.reason, 'created_at': now});
       }
-      final kotOrderItemIds = <String>[];
+      final departmentRows = await txn.query(
+        'kitchen_departments',
+        where: 'branch_id = ?',
+        whereArgs: [branchId],
+        orderBy: 'name',
+      );
+      if (departmentRows.isEmpty) {
+        await txn.insert('kitchen_departments', {
+          'id': _uuid.v4(), 'branch_id': branchId, 'name': 'Main Kitchen',
+        });
+      }
+      final availableDepartmentIds = (await txn.query(
+        'kitchen_departments', columns: ['id'],
+        where: 'branch_id = ?', whereArgs: [branchId],
+      )).map((row) => row['id']! as String).toSet();
+      final fallbackDepartmentId = availableDepartmentIds.first;
+      final kotItemsByDepartment = <String, List<({String orderItemId, int qtyMilli})>>{};
       for (final line in cart) {
         final lineTotal = line.lineTotalMinor;
         final orderItemId = _uuid.v4();
@@ -84,60 +100,45 @@ class BillingRepository {
           'unit_price_minor': line.unitPriceMinor, 'discount_minor': 0,
           'tax_minor': 0, 'status': 'new', 'added_at': now,
         });
-        kotOrderItemIds.add(orderItemId);
+        final requestedDepartment = line.item.kitchenDepartmentId;
+        final departmentId = requestedDepartment != null &&
+                availableDepartmentIds.contains(requestedDepartment)
+            ? requestedDepartment
+            : fallbackDepartmentId;
+        kotItemsByDepartment.putIfAbsent(departmentId, () => []).add((
+          orderItemId: orderItemId,
+          qtyMilli: line.quantity * 1000,
+        ));
         await txn.insert('bill_items', {
           'id': _uuid.v4(), 'bill_id': billId, 'order_item_id': orderItemId,
           'item_name_snapshot': line.item.name, 'qty_milli': line.quantity * 1000,
           'unit_price_minor': line.unitPriceMinor, 'line_total_minor': lineTotal,
         });
       }
-      final departmentRows = await txn.query(
-        'kitchen_departments',
-        where: 'branch_id = ?',
-        whereArgs: [branchId],
-        orderBy: 'name',
-        limit: 1,
-      );
-      final departmentId = departmentRows.isEmpty
-          ? _uuid.v4()
-          : departmentRows.first['id']! as String;
-      if (departmentRows.isEmpty) {
-        await txn.insert('kitchen_departments', {
-          'id': departmentId,
-          'branch_id': branchId,
-          'name': 'Main Kitchen',
-        });
-      }
-      final ticketRows = await txn.rawQuery(
-        'SELECT COALESCE(MAX(ticket_no), 0) + 1 AS next_no FROM kot_tickets WHERE department_id = ?',
-        [departmentId],
-      );
-      final ticketNo = ticketRows.first['next_no']! as int;
-      final ticketId = _uuid.v4();
-      await txn.insert('kot_tickets', {
-        'id': ticketId,
-        'order_id': orderId,
-        'ticket_no': ticketNo,
-        'department_id': departmentId,
-        'status': 'pending',
-        'created_at': now,
-        'sent_at': now,
-      });
-      for (final orderItemId in kotOrderItemIds) {
-        final orderItem = await txn.query(
-          'order_items',
-          columns: ['qty_milli'],
-          where: 'id = ?',
-          whereArgs: [orderItemId],
-          limit: 1,
+      for (final entry in kotItemsByDepartment.entries) {
+        final ticketRows = await txn.rawQuery(
+          'SELECT COALESCE(MAX(ticket_no), 0) + 1 AS next_no FROM kot_tickets WHERE department_id = ?',
+          [entry.key],
         );
-        await txn.insert('kot_items', {
-          'id': _uuid.v4(),
-          'kot_ticket_id': ticketId,
-          'order_item_id': orderItemId,
-          'qty_milli': orderItem.first['qty_milli'],
+        final ticketId = _uuid.v4();
+        await txn.insert('kot_tickets', {
+          'id': ticketId,
+          'order_id': orderId,
+          'ticket_no': ticketRows.first['next_no']! as int,
+          'department_id': entry.key,
           'status': 'pending',
+          'created_at': now,
+          'sent_at': now,
         });
+        for (final kotItem in entry.value) {
+          await txn.insert('kot_items', {
+            'id': _uuid.v4(),
+            'kot_ticket_id': ticketId,
+            'order_item_id': kotItem.orderItemId,
+            'qty_milli': kotItem.qtyMilli,
+            'status': 'pending',
+          });
+        }
       }
       for (final payment in payments.where((payment) => payment.amountMinor > 0)) {
         await txn.insert('payments', {
