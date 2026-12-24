@@ -27,7 +27,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   final List<CartLine> _cart = [];
   String _channel = 'dine_in';
   String _orderType = 'dine_in';
-  String _paymentMethod = 'cash';
   String? _tableId;
   bool _loading = true;
   bool _saving = false;
