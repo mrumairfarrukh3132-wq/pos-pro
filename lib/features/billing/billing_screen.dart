@@ -6,6 +6,14 @@ import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
 import 'billing_repository.dart';
 
+class _PaymentDraft {
+  _PaymentDraft(int amountMinor)
+      : controller = TextEditingController(text: (amountMinor / 100).toStringAsFixed(2));
+  final TextEditingController controller;
+  String method = 'cash';
+  void dispose() => controller.dispose();
+}
+
 class BillingScreen extends ConsumerStatefulWidget {
   const BillingScreen({super.key});
   @override ConsumerState<BillingScreen> createState() => _BillingScreenState();
@@ -173,45 +181,93 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (_orderType == 'dine_in' && _tableId == null) {
       _message('Dine-in ke liye pehle free table select karein.'); return;
     }
-    final payment = TextEditingController(text: (_total / 100).toStringAsFixed(2));
-    var method = _paymentMethod;
-    final result = await showDialog<({int amount, String method})>(
+    final drafts = <_PaymentDraft>[_PaymentDraft(_total)];
+    final result = await showDialog<List<({int amount, String method})>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('Payment'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Bill total: ${_format(_total)}'),
-          TextField(controller: payment, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Received amount', helperText: '0 for unpaid or less than total for partial payment')),
-          DropdownButtonFormField<String>(
-            value: method, decoration: const InputDecoration(labelText: 'Payment method'),
-            items: const [
-              DropdownMenuItem(value: 'cash', child: Text('Cash')),
-              DropdownMenuItem(value: 'card', child: Text('Card')),
-              DropdownMenuItem(value: 'bank', child: Text('Bank transfer')),
-              DropdownMenuItem(value: 'jazzcash', child: Text('JazzCash')),
-              DropdownMenuItem(value: 'easypaisa', child: Text('Easypaisa')),
-            ],
-            onChanged: (v) => setDialog(() => method = v ?? 'cash'),
-          ),
-        ]),
+        title: const Text('Split payment'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Bill total: \${_format(_total)}'),
+            const SizedBox(height: 8),
+            ...drafts.asMap().entries.map((entry) {
+              final index = entry.key;
+              final draft = entry.value;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(children: [
+                  Row(children: [
+                    Expanded(child: Text('Payment \${index + 1}')),
+                    if (drafts.length > 1)
+                      IconButton(
+                        onPressed: () => setDialog(() {
+                          drafts.removeAt(index).dispose();
+                        }),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                  ]),
+                  TextField(
+                    controller: draft.controller,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Amount (Rs)'),
+                  ),
+                  DropdownButtonFormField<String>(
+                    value: draft.method,
+                    decoration: const InputDecoration(labelText: 'Payment method'),
+                    items: const [
+                      DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                      DropdownMenuItem(value: 'card', child: Text('Card')),
+                      DropdownMenuItem(value: 'bank', child: Text('Bank transfer')),
+                      DropdownMenuItem(value: 'jazzcash', child: Text('JazzCash')),
+                      DropdownMenuItem(value: 'easypaisa', child: Text('Easypaisa')),
+                    ],
+                    onChanged: (value) => setDialog(() => draft.method = value ?? 'cash'),
+                  ),
+                ]),
+              );
+            }),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setDialog(() => drafts.add(_PaymentDraft(0))),
+                icon: const Icon(Icons.add),
+                label: const Text('Add another payment method'),
+              ),
+            ),
+            Text('Total received: Rs ' +
+              drafts.fold<double>(0, (sum, d) => sum + (double.tryParse(d.controller.text) ?? 0)).toStringAsFixed(2)),
+            const Text('Combined payments cannot exceed the bill total. Use 0 for an unpaid bill.'),
+          ]),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: () {
-            final parsed = double.tryParse(payment.text.trim());
-            if (parsed == null || parsed < 0) return;
-            Navigator.pop(ctx, (amount: (parsed * 100).round(), method: method));
+            final parsed = <({int amount, String method})>[];
+            var invalid = false;
+            for (final draft in drafts) {
+              final amount = double.tryParse(draft.controller.text.trim());
+              if (amount == null || amount < 0) {
+                invalid = true;
+                break;
+              }
+              parsed.add((amount: (amount * 100).round(), method: draft.method));
+            }
+            if (invalid || parsed.fold<int>(0, (sum, p) => sum + p.amount) > _total) return;
+            Navigator.pop(ctx, parsed);
           }, child: const Text('Confirm sale')),
         ],
       )),
     );
-    payment.dispose();
+    for (final draft in drafts) {
+      draft.dispose();
+    }
     if (result == null) return;
     setState(() => _saving = true);
     try {
       final saved = await _billingRepo!.checkout(
         branchId: _branchId!, cart: _cart, orderType: _orderType,
-        tableId: _tableId, paymentMethod: result.method, paymentMinor: result.amount,
+        tableId: _tableId,
+        payments: result.map((p) => (method: p.method, amountMinor: p.amount)).toList(),
       );
       if (!mounted) return;
       setState(() { _saving = false; _cart.clear(); _tableId = null; });
