@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../core/database/pos_database.dart';
 import 'domain/shift_cash_calculator.dart';
@@ -66,8 +67,10 @@ class ShiftRepository {
     });
   }
 
-  Future<Map<String, int>> cashSummary(String shiftId) async {
-    final db = database.raw;
+  Future<Map<String, int>> cashSummary(String shiftId) =>
+      _cashSummary(database.raw, shiftId);
+
+  Future<Map<String, int>> _cashSummary(DatabaseExecutor db, String shiftId) async {
     final sales = await db.rawQuery("""
       SELECT COALESCE(SUM(amount_minor),0) AS total FROM payments
       WHERE shift_id = ? AND method = 'cash' AND status = 'captured'
@@ -142,7 +145,7 @@ class ShiftRepository {
           where: "id = ? AND status = 'open'", whereArgs: [shiftId], limit: 1);
       if (rows.isEmpty) throw StateError('Shift pehle hi close ho chuki hai ya open nahi hai.');
       final shift = rows.first;
-      final summary = await cashSummary(shiftId);
+      final summary = await _cashSummary(txn, shiftId);
       final expected = ShiftCashCalculator(
         openingCash: shift['opening_cash_minor']! as int,
         cashSales: summary['cash_sales']!,
