@@ -92,6 +92,27 @@ jobs:
               package.write_text(source)
           print(f'Patched legacy repository declaration in {package}')
           PY
+      - name: Raise Android compile SDK for USB serial printer dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import re
+
+          cache = Path(os.environ.get('PUB_CACHE', str(Path.home() / '.pub-cache')))
+          candidates = list((cache / 'hosted/pub.dev').glob('usb_serial-*/android/build.gradle*'))
+          if not candidates:
+              raise SystemExit('Could not locate usb_serial Android Gradle file')
+          for gradle_file in candidates:
+              source = gradle_file.read_text()
+              updated, count = re.subn(r'compileSdkVersion\\s+\\d+', 'compileSdkVersion 36', source)
+              if count == 0:
+                  updated, count = re.subn(r'compileSdk\\s*=\\s*\\d+', 'compileSdk = 36', source)
+              if count == 0:
+                  raise SystemExit(f'Could not identify compileSdk declaration in {gradle_file}:\\n{source}')
+              gradle_file.write_text(updated)
+              print(f'Updated usb_serial compileSdk to 36: {gradle_file}')
+          PY
       - name: Analyze
         run: flutter analyze --no-fatal-infos
       - name: Run tests
