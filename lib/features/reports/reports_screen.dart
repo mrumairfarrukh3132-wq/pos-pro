@@ -71,6 +71,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ['Payments received', (report.paidMinor / 100).toStringAsFixed(2)],
       ['Refunds', (report.refundMinor / 100).toStringAsFixed(2)],
       ['Expenses', (report.expenseMinor / 100).toStringAsFixed(2)],
+      ...report.discountBreakdown.entries.map((entry) => ['Discount reason: ${entry.key}', (entry.value / 100).toStringAsFixed(2)]),
+      ['Refund detail', 'Bill No,Amount,Reason,Payment Method,Approved By,Date'],
+      ...report.refundDetails.map((item) => ['Refund', '${item['bill_no']},${((item['amount_minor'] as num?)?.toInt() ?? 0) / 100},${item['reason']},${item['payment_method']},${item['approved_by']},${item['created_at']}']),
+      ['Void / cancellation detail', 'Bill No,Amount,Reason,Date'],
+      ...report.voidDetails.map((item) => ['Void', '${item['bill_no']},${((item['total_minor'] as num?)?.toInt() ?? 0) / 100},${item['reason']},${item['created_at']}']),
       ...report.expensesByCategory.entries.map((entry) => ['Expense: ${entry.key}', (entry.value / 100).toStringAsFixed(2)]),
       ...report.hourlySales.entries.map((entry) => ['Hour ${entry.key.toString().padLeft(2, '0')}:00 sales', (entry.value / 100).toStringAsFixed(2)]),
       ...report.paymentTotals.entries.map((entry) => [entry.key, (entry.value / 100).toStringAsFixed(2)]),
@@ -206,6 +211,43 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         else
                           for (final entry in report.expensesByCategory.entries)
                             _row(entry.key, entry.value),
+                      ])),
+                      const SizedBox(height: 8),
+                      Text('Discount breakdown', style: Theme.of(context).textTheme.titleLarge),
+                      Card(child: Column(children: [
+                        ListTile(title: const Text('Total discounts'), trailing: Text(_money(report.discountMinor), style: const TextStyle(fontWeight: FontWeight.bold))),
+                        if (report.discountBreakdown.isEmpty)
+                          const ListTile(title: Text('No discount adjustments recorded.'))
+                        else
+                          for (final entry in report.discountBreakdown.entries) _row(entry.key, entry.value),
+                      ])),
+                      const SizedBox(height: 8),
+                      Text('Refund details', style: Theme.of(context).textTheme.titleLarge),
+                      Card(child: Column(children: [
+                        ListTile(title: const Text('Total refunds'), trailing: Text(_money(report.refundMinor), style: const TextStyle(fontWeight: FontWeight.bold))),
+                        if (report.refundDetails.isEmpty)
+                          const ListTile(title: Text('No refunds recorded for this day.'))
+                        else
+                          for (final item in report.refundDetails) ListTile(
+                            leading: const Icon(Icons.currency_exchange),
+                            title: Text('Bill #${item['bill_no']} • ${_money((item['amount_minor'] as num?)?.toInt() ?? 0)}'),
+                            subtitle: Text('${item['reason']}\n${item['payment_method']} • ${item['approved_by']}\n${item['created_at']}'),
+                            isThreeLine: true,
+                          ),
+                      ])),
+                      const SizedBox(height: 8),
+                      Text('Voids & cancellations', style: Theme.of(context).textTheme.titleLarge),
+                      Card(child: Column(children: [
+                        ListTile(title: const Text('Voided bills'), trailing: Text('${report.voidDetails.length}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                        if (report.voidDetails.isEmpty)
+                          const ListTile(title: Text('No voided bills recorded for this day.'))
+                        else
+                          for (final item in report.voidDetails) ListTile(
+                            leading: const Icon(Icons.cancel_outlined),
+                            title: Text('Bill #${item['bill_no']} • ${_money((item['total_minor'] as num?)?.toInt() ?? 0)}'),
+                            subtitle: Text('${item['reason']}\n${item['created_at']}'),
+                            isThreeLine: true,
+                          ),
                       ])),
                       const SizedBox(height: 8),
                       Text('Bills for this day', style: Theme.of(context).textTheme.titleLarge),
