@@ -70,6 +70,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ['Service charges', (report.serviceChargeMinor / 100).toStringAsFixed(2)],
       ['Payments received', (report.paidMinor / 100).toStringAsFixed(2)],
       ['Refunds', (report.refundMinor / 100).toStringAsFixed(2)],
+      ['Expenses', (report.expenseMinor / 100).toStringAsFixed(2)],
+      ...report.expensesByCategory.entries.map((entry) => ['Expense: ${entry.key}', (entry.value / 100).toStringAsFixed(2)]),
+      ...report.hourlySales.entries.map((entry) => ['Hour ${entry.key.toString().padLeft(2, '0')}:00 sales', (entry.value / 100).toStringAsFixed(2)]),
       ...report.paymentTotals.entries.map((entry) => [entry.key, (entry.value / 100).toStringAsFixed(2)]),
       [],
       ['Bill No', 'Status', 'Total (PKR)', 'Created At'],
@@ -178,6 +181,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         ],
                       ))),
                       _weekTrendCard(),
+                      _hourlySalesCard(report),
                       Text('Sales breakdown', style: Theme.of(context).textTheme.titleLarge),
                       Card(child: Column(children: [
                         _row('Discounts', report.discountMinor),
@@ -188,6 +192,20 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         _row('Refunds', -report.refundMinor),
                         for (final entry in report.paymentTotals.entries)
                           _row(entry.key.toUpperCase(), entry.value),
+                      ])),
+                      const SizedBox(height: 8),
+                      Text('Expenses', style: Theme.of(context).textTheme.titleLarge),
+                      Card(child: Column(children: [
+                        ListTile(
+                          title: const Text('Total expenses'),
+                          trailing: Text(_money(report.expenseMinor),
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                        if (report.expensesByCategory.isEmpty)
+                          const ListTile(title: Text('No expenses recorded for this day.'))
+                        else
+                          for (final entry in report.expensesByCategory.entries)
+                            _row(entry.key, entry.value),
                       ])),
                       const SizedBox(height: 8),
                       Text('Bills for this day', style: Theme.of(context).textTheme.titleLarge),
@@ -280,6 +298,52 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               ),
               const SizedBox(height: 10),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _hourlySalesCard(DailySalesReport report) {
+    final maxSales = report.hourlySales.values.fold<int>(
+      0, (highest, amount) => amount > highest ? amount : highest,
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Hourly sales',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 10),
+            if (report.hourlySales.isEmpty)
+              const Text('No posted sales for this date.')
+            else
+              for (final entry in report.hourlySales.entries) ...[
+                Row(children: [
+                  SizedBox(
+                    width: 52,
+                    child: Text(
+                      '${entry.key.toString().padLeft(2, '0')}:00',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  Expanded(child: LinearProgressIndicator(
+                    value: maxSales == 0 ? 0 : entry.value / maxSales,
+                    minHeight: 8,
+                    borderRadius: BorderRadius.circular(8),
+                  )),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 94,
+                    child: Text(_money(entry.value),
+                      textAlign: TextAlign.end,
+                      style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+              ],
           ],
         ),
       ),
