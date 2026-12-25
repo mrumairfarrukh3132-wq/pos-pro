@@ -81,6 +81,19 @@ class ShiftRepository {
     });
   }
 
+
+  Future<List<Map<String, Object?>>> loadShiftHistory(String drawerId, {int limit = 20}) async {
+    final safeLimit = limit.clamp(1, 100);
+    return database.raw.rawQuery('''
+      SELECT s.*, u.display_name AS cashier_name
+      FROM shifts s
+      JOIN users u ON u.id = s.cashier_id
+      WHERE s.drawer_id = ? AND s.status = 'closed'
+      ORDER BY s.closed_at DESC
+      LIMIT ?
+    ''', [drawerId, safeLimit]);
+  }
+
   Future<Map<String, int>> cashSummary(String shiftId) =>
       _cashSummary(database.raw, shiftId);
 
