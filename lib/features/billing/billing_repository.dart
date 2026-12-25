@@ -11,7 +11,8 @@ class CartLine {
 }
 
 class CheckoutResult {
-  const CheckoutResult({required this.billNo, required this.totalMinor, required this.paidMinor, required this.status});
+  const CheckoutResult({required this.billId, required this.orderId, required this.billNo, required this.totalMinor, required this.paidMinor, required this.status});
+  final String billId, orderId;
   final int billNo, totalMinor, paidMinor;
   final String status;
 }
@@ -150,8 +151,7 @@ class BillingRepository {
         await txn.update('dining_tables', {'status': 'occupied'},
           where: 'id = ?', whereArgs: [tableId]);
       }
-      return CheckoutResult(billNo: billNo, totalMinor: total,
-        paidMinor: paymentMinor, status: status);
+      return CheckoutResult(billId: billId, orderId: orderId, billNo: billNo, totalMinor: total,\n        paidMinor: paymentMinor, status: status);
     });
   }
 
