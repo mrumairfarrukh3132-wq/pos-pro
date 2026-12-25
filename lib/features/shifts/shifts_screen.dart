@@ -21,6 +21,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   Map<String, Object?>? _shift;
   Map<String, int>? _summary;
   List<Map<String, Object?>> _history = [];
+  List<Map<String, Object?>> _movements = [];
   String? _error;
 
   int _minor(String value) {
@@ -41,8 +42,9 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final shift = await repo.loadOpenShift(drawer['id']! as String);
     final summary = shift == null ? null : await repo.cashSummary(shift['id']! as String);
     final history = await repo.loadShiftHistory(drawer['id']! as String);
+    final movements = shift == null ? <Map<String, Object?>>[] : await repo.loadCashMovements(shift['id']! as String);
     if (!mounted) return;
-    setState(() { _drawer = drawer; _shift = shift; _summary = summary; _history = history; _error = null; });
+    setState(() { _drawer = drawer; _shift = shift; _summary = summary; _history = history; _movements = movements; _error = null; });
   }
 
   Future<void> _run(Future<void> Function(ShiftRepository repo) action) async {
@@ -242,6 +244,36 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
                     OutlinedButton(onPressed: _busy ? null : () => _movement('cash_paid_out', 'Cash paid out'), child: const Text('Cash paid out')),
                     OutlinedButton(onPressed: _busy ? null : () => _movement('cash_deposit', 'Cash deposit'), child: const Text('Cash deposit')),
                   ]),
+                  const SizedBox(height: 16),
+                  Text('Cash movement ledger', style: Theme.of(context).textTheme.titleMedium),
+                  if (_movements.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text('Is shift mein abhi koi manual cash movement nahi.'),
+                    )
+                  else
+                    ..._movements.map((movement) {
+                      final type = movement['type'] as String? ?? 'cash movement';
+                      final amount = movement['amount_minor'] as int? ?? 0;
+                      final reason = movement['reason'] as String? ?? '';
+                      final created = DateTime.tryParse(movement['created_at'] as String? ?? '');
+                      final time = created == null ? '' : created.toLocal().toString().substring(0, 16);
+                      final incoming = type == 'cash_received';
+                      final label = type == 'cash_received'
+                          ? 'Cash received'
+                          : type == 'cash_paid_out' ? 'Cash paid out' : 'Cash deposit';
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(incoming ? Icons.south_west : Icons.north_east),
+                        title: Text(label),
+                        subtitle: Text([reason, time].where((v) => v.isNotEmpty).join(' • ')),
+                        trailing: Text(
+                          '${incoming ? '+' : '-'}${_money(amount)}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      );
+                    }),
                   const SizedBox(height: 12),
                   FilledButton.icon(onPressed: _busy ? null : _closeShift,
                     icon: const Icon(Icons.lock), label: const Text('Count cash & close shift')),
