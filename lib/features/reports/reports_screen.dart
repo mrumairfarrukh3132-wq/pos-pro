@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
@@ -37,6 +38,37 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     }
   }
 
+  Future<void> _copyCsv(DailySalesReport report) async {
+    final rows = <List<String>>[
+      ['POS PRO Daily Sales Report'],
+      ['Date', '${report.date.year}-${report.date.month.toString().padLeft(2, '0')}-${report.date.day.toString().padLeft(2, '0')}'],
+      ['Metric', 'Amount (PKR)'],
+      ['Bills', report.billCount.toString()],
+      ['Gross sales', (report.grossSalesMinor / 100).toStringAsFixed(2)],
+      ['Average bill', (report.averageBillMinor / 100).toStringAsFixed(2)],
+      ['Discounts', (report.discountMinor / 100).toStringAsFixed(2)],
+      ['Tax', (report.taxMinor / 100).toStringAsFixed(2)],
+      ['Service charges', (report.serviceChargeMinor / 100).toStringAsFixed(2)],
+      ['Payments received', (report.paidMinor / 100).toStringAsFixed(2)],
+      ['Refunds', (report.refundMinor / 100).toStringAsFixed(2)],
+      ...report.paymentTotals.entries.map((entry) => [entry.key, (entry.value / 100).toStringAsFixed(2)]),
+      [],
+      ['Bill No', 'Status', 'Total (PKR)', 'Created At'],
+      ...report.recentBills.map((bill) => [
+        '${bill['bill_no']}', '${bill['status']}',
+        (((bill['total_minor'] as num?)?.toInt() ?? 0) / 100).toStringAsFixed(2),
+        '${bill['created_at']}',
+      ]),
+    ];
+    String cell(String value) => '"' + value.replaceAll('"', '""') + '"';
+    final csv = rows.map((row) => row.map(cell).join(',')).join('\\r\\n');
+    await Clipboard.setData(ClipboardData(text: csv));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('CSV report clipboard mein copy ho gayi.')),
+    );
+  }
+
   void _changeDay(int days) {
     setState(() => _date = _date.add(Duration(days: days)));
     _load();
@@ -53,6 +85,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final report = _report;
     return Scaffold(
       appBar: AppBar(title: const Text('Sales reports'), actions: [
+        IconButton(tooltip: 'Copy CSV report', onPressed: _loading || report == null ? null : () => _copyCsv(report), icon: const Icon(Icons.copy_all)),
         IconButton(tooltip: 'Refresh report', onPressed: _loading ? null : _load,
           icon: const Icon(Icons.refresh)),
       ]),
