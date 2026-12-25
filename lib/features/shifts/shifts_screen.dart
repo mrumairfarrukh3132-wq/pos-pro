@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
@@ -101,6 +102,22 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final dateLabel = closedAt == null
         ? 'Date unavailable'
         : closedAt.toLocal().toString().substring(0, 16);
+    final reportText = [
+      'POS PRO - CLOSED SHIFT REPORT',
+      'Cashier: ${item['cashier_name'] ?? 'Cashier'}',
+      'Closed: $dateLabel',
+      'Opening cash: ${_money(item['opening_cash_minor'] as int? ?? 0)}',
+      'Cash sales: ${_money(summary['cash_sales'] ?? 0)}',
+      'Cash received: ${_money(summary['cash_received'] ?? 0)}',
+      'Cash refunds: ${_money(-(summary['cash_refunds'] ?? 0))}',
+      'Cash expenses: ${_money(-(summary['cash_expenses'] ?? 0))}',
+      'Cash paid out: ${_money(-(summary['cash_paid_out'] ?? 0))}',
+      'Cash deposits: ${_money(-(summary['cash_deposits'] ?? 0))}',
+      'Expected cash: ${_money(expected)}',
+      'Counted cash: ${_money(counted)}',
+      'Difference: ${_money(difference)}',
+      if ((item['close_reason'] as String? ?? '').isNotEmpty) 'Closing note: ${item['close_reason']}',
+    ].join('\n');
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -133,9 +150,17 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: reportText));
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Shift report copied. Ab WhatsApp ya notes mein paste kar sakte hain.')),
+              );
+            },
+            child: const Text('Copy report'),
           ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
         ],
       ),
     );
