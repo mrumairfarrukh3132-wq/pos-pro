@@ -8,7 +8,7 @@ class PosDatabase {
   final Database _db;
   Database get raw => _db;
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
@@ -41,6 +41,11 @@ class PosDatabase {
         }
         if (oldVersion < 3 && newVersion >= 3) {
           await database.execute(_printerProfilesTable);
+        }
+        if (oldVersion < 4 && newVersion >= 4) {
+          await database.execute(
+            'ALTER TABLE kitchen_departments ADD COLUMN printer_profile_id TEXT',
+          );
         }
       },
     );
