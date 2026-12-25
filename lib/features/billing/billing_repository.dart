@@ -31,6 +31,7 @@ class BillingRepository {
     required int discountMinor,
     required int taxMinor,
     required int serviceChargeMinor,
+    String? shiftId,
   }) async {
     if (cart.isEmpty) throw ArgumentError('Cart is empty.');
     if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
@@ -143,7 +144,7 @@ class BillingRepository {
       }
       for (final payment in payments.where((payment) => payment.amountMinor > 0)) {
         await txn.insert('payments', {
-          'id': _uuid.v4(), 'bill_id': billId, 'method': payment.method,
+          'id': _uuid.v4(), 'bill_id': billId, 'shift_id': shiftId, 'method': payment.method,
           'amount_minor': payment.amountMinor, 'status': 'captured', 'received_at': now,
         });
       }
