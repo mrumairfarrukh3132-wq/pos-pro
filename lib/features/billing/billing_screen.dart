@@ -5,7 +5,8 @@ import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
 import 'billing_repository.dart';
-import 'billing_calculation.dart';\nimport '../printers/printer_auto_print_service.dart';
+import 'billing_calculation.dart';
+import '../printers/printer_auto_print_service.dart';
 
 class _PaymentDraft {
   _PaymentDraft(int amountMinor)
