@@ -42,6 +42,20 @@ jobs:
           PY
       - name: Resolve packages
         run: flutter pub get
+      - name: Patch legacy USB printer dependency for modern Gradle
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          package = Path(os.environ.get('PUB_CACHE', str(Path.home() / '.pub-cache'))) / 'hosted/pub.dev/usb_serial-0.5.2/android/build.gradle'
+          if not package.exists():
+              raise SystemExit(f'Expected USB serial Gradle file not found: {package}')
+          source = package.read_text()
+          if 'jcenter()' in source:
+              source = source.replace('jcenter()', 'mavenCentral()')
+              package.write_text(source)
+          print(f'Patched legacy repository declaration in {package}')
+          PY
       - name: Analyze
         run: flutter analyze --no-fatal-infos
       - name: Run tests
