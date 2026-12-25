@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/database/database_provider.dart';
+import '../settings/restaurant_profile_provider.dart';
+import 'reports_repository.dart';
+
+class ReportsScreen extends ConsumerStatefulWidget {
+  const ReportsScreen({super.key});
+
+  @override
+  ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
+}
+
+class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+  DateTime _date = DateTime.now();
+  DailySalesReport? _report;
+  bool _loading = true;
+  String? _error;
+
+  String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
+
+  Future<void> _load() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final profile = await ref.read(restaurantProfileProvider.future);
+      final db = await ref.read(posDatabaseProvider.future);
+      final report = await ReportsRepository(db).loadDailySales(
+        branchId: profile.branchId,
+        date: _date,
+      );
+      if (!mounted) return;
+      setState(() { _report = report; _loading = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
+
+  void _changeDay(int days) {
+    setState(() => _date = _date.add(Duration(days: days)));
+    _load();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = _report;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sales reports'), actions: [
+        IconButton(tooltip: 'Refresh report', onPressed: _loading ? null : _load,
+          icon: const Icon(Icons.refresh)),
+      ]),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_error!)))
+              : report == null
+                  ? const Center(child: Text('Report unavailable.'))
+                  : ListView(padding: const EdgeInsets.all(16), children: [
+                      Card(child: Padding(padding: const EdgeInsets.all(12), child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          IconButton(onPressed: () => _changeDay(-1), icon: const Icon(Icons.chevron_left)),
+                          Expanded(child: Text(
+                            '${_date.day.toString().padLeft(2, '0')}/${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                          )),
+                          IconButton(onPressed: _date.year == DateTime.now().year &&
+                            _date.month == DateTime.now().month && _date.day == DateTime.now().day
+                            ? null : () => _changeDay(1), icon: const Icon(Icons.chevron_right)),
+                        ],
+                      ))),
+                      Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Gross sales'),
+                          const SizedBox(height: 6),
+                          Text(_money(report.grossSalesMinor),
+                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 12),
+                          Row(children: [
+                            Expanded(child: _metric('Bills', '${report.billCount}')),
+                            Expanded(child: _metric('Average bill', _money(report.averageBillMinor))),
+                          ]),
+                        ],
+                      ))),
+                      Text('Sales breakdown', style: Theme.of(context).textTheme.titleLarge),
+                      Card(child: Column(children: [
+                        _row('Discounts', report.discountMinor),
+                        _row('Tax collected', report.taxMinor),
+                        _row('Service charges', report.serviceChargeMinor),
+                        const Divider(height: 1),
+                        _row('Payments received', report.paidMinor),
+                        _row('Refunds', -report.refundMinor),
+                        for (final entry in report.paymentTotals.entries)
+                          _row(entry.key.toUpperCase(), entry.value),
+                      ])),
+                      const SizedBox(height: 8),
+                      Text('Bills for this day', style: Theme.of(context).textTheme.titleLarge),
+                      if (report.recentBills.isEmpty)
+                        const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Is date par koi bill record nahi hai.')))
+                      else
+                        ...report.recentBills.map((bill) => Card(child: ListTile(
+                          leading: const Icon(Icons.receipt_long_outlined),
+                          title: Text('Bill #${bill['bill_no']}'),
+                          subtitle: Text('${bill['status']} • ${bill['created_at']}'),
+                          trailing: Text(_money((bill['total_minor'] as num?)?.toInt() ?? 0)),
+                        ))),
+                    ]),
+    );
+  }
+
+  Widget _metric(String label, String value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [Text(label, style: Theme.of(context).textTheme.bodySmall),
+      Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))],
+  );
+
+  Widget _row(String label, int amount) => ListTile(
+    dense: true, title: Text(label), trailing: Text(_money(amount)));
+}
