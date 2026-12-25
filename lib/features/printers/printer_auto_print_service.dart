@@ -199,7 +199,14 @@ class PrinterAutoPrintService {
     }
   }
 
-  PrinterProfile? _findPrinter(List<PrinterProfile> profiles, bool Function(PrinterProfile) test) {\n    for (final profile in profiles) {\n      if (test(profile)) return profile;\n    }\n    return null;\n  }\n\n  String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
+  PrinterProfile? _findPrinter(List<PrinterProfile> profiles, bool Function(PrinterProfile) test) {
+    for (final profile in profiles) {
+      if (test(profile)) return profile;
+    }
+    return null;
+  }
+
+  String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
   String _qty(double value) => value == value.roundToDouble()
       ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
   String _date(String value) => DateTime.tryParse(value)?.toLocal().toString() ?? value;
