@@ -1,0 +1,187 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/database/database_provider.dart';
+import '../settings/restaurant_profile_provider.dart';
+import 'shift_repository.dart';
+
+class ShiftsScreen extends ConsumerStatefulWidget {
+  const ShiftsScreen({super.key});
+  @override
+  ConsumerState<ShiftsScreen> createState() => _ShiftsScreenState();
+}
+
+class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
+  final _cashier = TextEditingController(text: 'Owner');
+  final _opening = TextEditingController(text: '0');
+  bool _busy = false;
+  Map<String, Object?>? _drawer;
+  Map<String, Object?>? _shift;
+  Map<String, int>? _summary;
+  String? _error;
+
+  int _minor(String value) {
+    final amount = double.tryParse(value.trim());
+    if (amount == null || amount < 0) throw const FormatException('Amount sahi enter karein.');
+    return (amount * 100).round();
+  }
+  String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
+
+  @override
+  void dispose() { _cashier.dispose(); _opening.dispose(); super.dispose(); }
+
+  Future<void> _load() async {
+    final profile = await ref.read(restaurantProfileProvider.future);
+    final db = await ref.read(posDatabaseProvider.future);
+    final repo = ShiftRepository(db);
+    final drawer = await repo.loadDrawer(profile.branchId);
+    final shift = await repo.loadOpenShift(drawer['id']! as String);
+    final summary = shift == null ? null : await repo.cashSummary(shift['id']! as String);
+    if (!mounted) return;
+    setState(() { _drawer = drawer; _shift = shift; _summary = summary; _error = null; });
+  }
+
+  Future<void> _run(Future<void> Function(ShiftRepository repo) action) async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      final db = await ref.read(posDatabaseProvider.future);
+      await action(ShiftRepository(db));
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openShift(ShiftRepository repo) async {
+    final profile = await ref.read(restaurantProfileProvider.future);
+    await repo.openShift(drawerId: _drawer!['id']! as String,
+      branchId: profile.branchId, cashierName: _cashier.text,
+      openingCashMinor: _minor(_opening.text));
+  }
+
+  Future<void> _movement(String type, String title) async {
+    final amount = TextEditingController();
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount (Rs)')),
+        TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+      ],
+    ));
+    if (accepted == true && _shift != null) {
+      await _run((repo) async => repo.addCashMovement(
+        shiftId: _shift!['id']! as String, drawerId: _drawer!['id']! as String,
+        type: type, amountMinor: _minor(amount.text), reason: reason.text));
+    }
+    amount.dispose(); reason.dispose();
+  }
+
+  Future<int> _expected() async {
+    final db = await ref.read(posDatabaseProvider.future);
+    return ShiftRepository(db).expectedCash(_shift!);
+  }
+
+  Future<void> _closeShift() async {
+    final expected = await _expected();
+    if (!mounted) return;
+    final counted = TextEditingController();
+    final reason = TextEditingController();
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Close shift'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('Expected cash: ${_money(expected)}'),
+        TextField(controller: counted, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Physical cash counted (Rs)')),
+        TextField(controller: reason, decoration: const InputDecoration(labelText: 'Difference reason (if any)')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm close')),
+      ],
+    ));
+    if (accepted == true && _shift != null) {
+      await _run((repo) async => repo.closeShift(
+        shiftId: _shift!['id']! as String,
+        countedCashMinor: _minor(counted.text), reason: reason.text));
+    }
+    counted.dispose(); reason.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = ref.watch(restaurantProfileProvider);
+    final db = ref.watch(posDatabaseProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Cash drawer & shifts')),
+      body: profile.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Profile error: $e')),
+        data: (restaurant) => db.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(child: Text('Database error: $e')),
+          data: (_) => FutureBuilder<void>(
+            future: _drawer == null ? _load() : null,
+            builder: (context, snapshot) {
+              if (_drawer == null) return const Center(child: CircularProgressIndicator());
+              final shift = _shift;
+              return ListView(padding: const EdgeInsets.all(16), children: [
+                Card(child: ListTile(
+                  leading: const Icon(Icons.account_balance_wallet_outlined),
+                  title: Text(_drawer!['name']! as String),
+                  subtitle: Text(restaurant.name),
+                  trailing: Chip(label: Text(shift == null ? 'CLOSED' : 'OPEN')),
+                )),
+                if (_error != null) Card(color: Theme.of(context).colorScheme.errorContainer,
+                  child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!))),
+                if (shift == null) ...[
+                  const SizedBox(height: 12),
+                  Text('Open a cashier shift', style: Theme.of(context).textTheme.titleLarge),
+                  TextField(controller: _cashier, decoration: const InputDecoration(labelText: 'Cashier name')),
+                  TextField(controller: _opening, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Opening float (Rs)')),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(onPressed: _busy ? null : () => _run(_openShift),
+                    icon: const Icon(Icons.lock_open), label: Text(_busy ? 'Please wait...' : 'Open shift')),
+                ] else ...[
+                  const SizedBox(height: 8),
+                  Text('Active shift', style: Theme.of(context).textTheme.titleLarge),
+                  ListTile(title: const Text('Cashier'), subtitle: Text(shift['cashier_name']! as String)),
+                  ListTile(title: const Text('Opened at'), subtitle: Text(shift['opened_at']! as String)),
+                  ListTile(title: const Text('Opening float'), trailing: Text(_money(shift['opening_cash_minor']! as int))),
+                  const Divider(),
+                  Text('Cash movement summary', style: Theme.of(context).textTheme.titleMedium),
+                  if (_summary != null) ...[
+                    _row('Cash sales', _summary!['cash_sales']!),
+                    _row('Cash received', _summary!['cash_received']!),
+                    _row('Cash refunds', -_summary!['cash_refunds']!),
+                    _row('Cash expenses', -_summary!['cash_expenses']!),
+                    _row('Cash paid out', -_summary!['cash_paid_out']!),
+                    _row('Cash deposits', -_summary!['cash_deposits']!),
+                  ],
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    OutlinedButton(onPressed: _busy ? null : () => _movement('cash_received', 'Cash received'), child: const Text('Cash received')),
+                    OutlinedButton(onPressed: _busy ? null : () => _movement('cash_paid_out', 'Cash paid out'), child: const Text('Cash paid out')),
+                    OutlinedButton(onPressed: _busy ? null : () => _movement('cash_deposit', 'Cash deposit'), child: const Text('Cash deposit')),
+                  ]),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(onPressed: _busy ? null : _closeShift,
+                    icon: const Icon(Icons.lock), label: const Text('Count cash & close shift')),
+                ],
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(String label, int amount) => ListTile(
+    dense: true, title: Text(label), trailing: Text(_money(amount)));
+}
