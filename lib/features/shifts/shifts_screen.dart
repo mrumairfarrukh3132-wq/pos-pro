@@ -18,6 +18,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   Map<String, Object?>? _drawer;
   Map<String, Object?>? _shift;
   Map<String, int>? _summary;
+  List<Map<String, Object?>> _history = [];
   String? _error;
 
   int _minor(String value) {
@@ -37,8 +38,9 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final drawer = await repo.loadDrawer(profile.branchId);
     final shift = await repo.loadOpenShift(drawer['id']! as String);
     final summary = shift == null ? null : await repo.cashSummary(shift['id']! as String);
+    final history = await repo.loadShiftHistory(drawer['id']! as String);
     if (!mounted) return;
-    setState(() { _drawer = drawer; _shift = shift; _summary = summary; _error = null; });
+    setState(() { _drawer = drawer; _shift = shift; _summary = summary; _history = history; _error = null; });
   }
 
   Future<void> _run(Future<void> Function(ShiftRepository repo) action) async {
@@ -174,6 +176,41 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
                   FilledButton.icon(onPressed: _busy ? null : _closeShift,
                     icon: const Icon(Icons.lock), label: const Text('Count cash & close shift')),
                 ],
+                const SizedBox(height: 20),
+                Text('Recent closed shifts', style: Theme.of(context).textTheme.titleLarge),
+                if (_history.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('Abhi tak koi closed shift record nahi hai.'),
+                  )
+                else
+                  ..._history.map((item) {
+                    final expected = item['expected_cash_minor'] as int? ?? 0;
+                    final counted = item['counted_cash_minor'] as int? ?? 0;
+                    final difference = item['difference_minor'] as int? ?? 0;
+                    final closedAt = DateTime.tryParse(item['closed_at'] as String? ?? '');
+                    final dateLabel = closedAt == null
+                        ? 'Date unavailable'
+                        : closedAt.toLocal().toString().substring(0, 16);
+                    return Card(
+                      child: ListTile(
+                        leading: Icon(
+                          difference == 0 ? Icons.check_circle_outline : Icons.warning_amber_outlined,
+                          color: difference == 0 ? Colors.green : Theme.of(context).colorScheme.error,
+                        ),
+                        title: Text(item['cashier_name'] as String? ?? 'Cashier'),
+                        subtitle: Text('$dateLabel\nExpected: ${_money(expected)} • Counted: ${_money(counted)}'),
+                        isThreeLine: true,
+                        trailing: Text(
+                          '${difference >= 0 ? '+' : ''}${_money(difference)}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: difference == 0 ? Colors.green : Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
               ]);
             },
           ),
