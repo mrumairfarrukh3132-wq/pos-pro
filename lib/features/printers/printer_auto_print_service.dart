@@ -47,6 +47,8 @@ class PrinterAutoPrintService {
       } catch (error) {
         warnings.add('Bill printer ${billPrinter.name}: $error');
       }
+    } else {
+      warnings.add('No active bill printer is configured.');
     }
 
     final tickets = await database.raw.rawQuery('''
@@ -57,6 +59,10 @@ class PrinterAutoPrintService {
       WHERE k.order_id = ?
       ORDER BY k.ticket_no
     ''', [bill['order_id']]);
+    if (tickets.isEmpty) {
+      warnings.add('No KOT tickets were found for this order.');
+    }
+
     for (final ticket in tickets) {
       final assignedId = ticket['printer_profile_id'] as String?;
       PrinterProfile? printer;
@@ -68,9 +74,22 @@ class PrinterAutoPrintService {
           }
         }
       }
+      if (printer != null &&
+          printer.documentType != 'kot' &&
+          printer.documentType != 'both') {
+        warnings.add(
+          'Assigned printer ${printer.name} is not configured for KOT; using a general KOT printer instead.',
+        );
+        printer = null;
+      }
       printer ??= _findPrinter(printers, (p) =>
         p.documentType == 'kot' || p.documentType == 'both');
-      if (printer == null) continue;
+      if (printer == null) {
+        warnings.add(
+          'No active KOT printer is configured for ${ticket['department_name'] ?? 'a kitchen department'}.',
+        );
+        continue;
+      }
       try {
         final items = await database.raw.rawQuery('''
           SELECT ki.qty_milli, oi.item_name_snapshot, oi.variant_name_snapshot,
