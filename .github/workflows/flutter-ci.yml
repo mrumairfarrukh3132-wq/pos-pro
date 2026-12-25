@@ -74,7 +74,7 @@ jobs:
               updated_lines.append(line)
           updated = ''.join(updated_lines)
           if not changed:
-              raise SystemExit(f'Could not identify compileSdk declaration in {gradle_file}:\\n{source}')
+              raise SystemExit(f'Could not identify compileSdk declaration in {gradle_file}:\n{source}')
           gradle_file.write_text(updated)
           print(f'Updated printer plugin compileSdk to 36: {gradle_file}')
           PY
@@ -105,11 +105,11 @@ jobs:
               raise SystemExit('Could not locate usb_serial Android Gradle file')
           for gradle_file in candidates:
               source = gradle_file.read_text()
-              updated, count = re.subn(r'compileSdkVersion\\s+\\d+', 'compileSdkVersion 36', source)
+              updated, count = re.subn(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', source)
               if count == 0:
-                  updated, count = re.subn(r'compileSdk\\s*=\\s*\\d+', 'compileSdk = 36', source)
+                  updated, count = re.subn(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', source)
               if count == 0:
-                  raise SystemExit(f'Could not identify compileSdk declaration in {gradle_file}:\\n{source}')
+                  raise SystemExit(f'Could not identify compileSdk declaration in {gradle_file}:\n{source}')
               gradle_file.write_text(updated)
               print(f'Updated usb_serial compileSdk to 36: {gradle_file}')
           PY
