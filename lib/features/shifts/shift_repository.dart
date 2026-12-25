@@ -138,6 +138,16 @@ class ShiftRepository {
     ''', [drawerId, safeLimit]);
   }
 
+  Future<List<Map<String, Object?>>> loadCashMovements(String shiftId) {
+    return database.raw.query(
+      'cash_transactions',
+      where: 'shift_id = ?',
+      whereArgs: [shiftId],
+      orderBy: 'created_at DESC',
+      limit: 100,
+    );
+  }
+
   Future<Map<String, int>> cashSummary(String shiftId) =>
       _cashSummary(database.raw, shiftId);
 
