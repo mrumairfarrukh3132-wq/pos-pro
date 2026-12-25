@@ -151,7 +151,8 @@ class BillingRepository {
         await txn.update('dining_tables', {'status': 'occupied'},
           where: 'id = ?', whereArgs: [tableId]);
       }
-      return CheckoutResult(billId: billId, orderId: orderId, billNo: billNo, totalMinor: total,\n        paidMinor: paymentMinor, status: status);
+      return CheckoutResult(billId: billId, orderId: orderId, billNo: billNo, totalMinor: total,
+        paidMinor: paymentMinor, status: status);
     });
   }
 
