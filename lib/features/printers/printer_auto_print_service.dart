@@ -1,0 +1,206 @@
+import 'package:unified_esc_pos_printer/unified_esc_pos_printer.dart';
+
+import '../../core/database/pos_database.dart';
+import 'printer_repository.dart';
+
+class PrinterAutoPrintService {
+  PrinterAutoPrintService(this.database);
+
+  final PosDatabase database;
+
+  Future<List<String>> printAfterCheckout(String billId) async {
+    final warnings = <String>[];
+    final billRows = await database.raw.rawQuery('''
+      SELECT b.id, b.bill_no, b.order_id, b.subtotal_minor, b.discount_minor,
+        b.tax_minor, b.service_charge_minor, b.total_minor, b.created_at,
+        o.order_no, o.order_type, t.name AS table_name,
+        br.id AS branch_id, bus.name AS restaurant_name,
+        bus.address AS restaurant_address, bus.phone AS restaurant_phone,
+        bus.currency_code
+      FROM bills b
+      JOIN orders o ON o.id = b.order_id
+      JOIN branches br ON br.id = b.branch_id
+      JOIN businesses bus ON bus.id = br.business_id
+      LEFT JOIN dining_tables t ON t.id = o.table_id
+      WHERE b.id = ?
+      LIMIT 1
+    ''', [billId]);
+    if (billRows.isEmpty) return ['Bill record not found for printing.'];
+    final bill = billRows.first;
+    final branchId = bill['branch_id']! as String;
+    final profiles = await database.raw.query(
+      'printer_profiles',
+      where: 'branch_id = ? AND is_active = 1',
+      whereArgs: [branchId],
+    );
+    final printers = profiles.map(PrinterProfile.fromMap).toList();
+
+    final billPrinter = printers.where((p) =>
+      p.documentType == 'bill' || p.documentType == 'both').firstOrNull;
+    if (billPrinter != null) {
+      try {
+        final items = await database.raw.rawQuery('''
+          SELECT item_name_snapshot, qty_milli, unit_price_minor, line_total_minor
+          FROM bill_items WHERE bill_id = ? ORDER BY rowid
+        ''', [billId]);
+        await _printBill(billPrinter, bill, items);
+      } catch (error) {
+        warnings.add('Bill printer ${billPrinter.name}: $error');
+      }
+    }
+
+    final tickets = await database.raw.rawQuery('''
+      SELECT k.id, k.ticket_no, k.department_id, d.name AS department_name,
+        d.printer_profile_id
+      FROM kot_tickets k
+      LEFT JOIN kitchen_departments d ON d.id = k.department_id
+      WHERE k.order_id = ?
+      ORDER BY k.ticket_no
+    ''', [bill['order_id']]);
+    for (final ticket in tickets) {
+      final assignedId = ticket['printer_profile_id'] as String?;
+      PrinterProfile? printer;
+      if (assignedId != null) {
+        for (final profile in printers) {
+          if (profile.id == assignedId) {
+            printer = profile;
+            break;
+          }
+        }
+      }
+      printer ??= printers.where((p) =>
+        p.documentType == 'kot' || p.documentType == 'both').firstOrNull;
+      if (printer == null) continue;
+      try {
+        final items = await database.raw.rawQuery('''
+          SELECT ki.qty_milli, oi.item_name_snapshot, oi.variant_name_snapshot,
+            oi.notes AS item_notes, ki.notes AS kot_notes
+          FROM kot_items ki
+          JOIN order_items oi ON oi.id = ki.order_item_id
+          WHERE ki.kot_ticket_id = ?
+          ORDER BY oi.added_at, oi.item_name_snapshot
+        ''', [ticket['id']]);
+        await _printKot(printer, bill, ticket, items);
+      } catch (error) {
+        warnings.add('KOT printer ${printer.name}: $error');
+      }
+    }
+    return warnings;
+  }
+
+  Future<void> _printBill(
+    PrinterProfile profile,
+    Map<String, Object?> bill,
+    List<Map<String, Object?>> items,
+  ) async {
+    final ticket = await Ticket.create(
+      profile.paperWidth == 58 ? PaperSize.mm58 : PaperSize.mm80,
+    );
+    _header(ticket, bill);
+    ticket.text('CUSTOMER BILL', align: PrintAlign.center,
+      style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
+    ticket.separator();
+    ticket.text('Bill #${bill['bill_no']}    Order #${bill['order_no']}');
+    ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
+    final table = bill['table_name'] as String?;
+    if (table != null) ticket.text('Table: $table');
+    ticket.text('Date: ${_date(bill['created_at'] as String)}');
+    ticket.separator();
+    for (final item in items) {
+      final qty = (item['qty_milli'] as int) / 1000;
+      final name = item['item_name_snapshot'] as String;
+      ticket.text('${_qty(qty)} x $name');
+      ticket.text('  ${_money(item['unit_price_minor'] as int)}  =  ${_money(item['line_total_minor'] as int)}',
+        align: PrintAlign.right);
+    }
+    ticket.separator();
+    ticket.text('Subtotal: ${_money(bill['subtotal_minor'] as int)}', align: PrintAlign.right);
+    final discount = bill['discount_minor'] as int;
+    if (discount > 0) ticket.text('Discount: -${_money(discount)}', align: PrintAlign.right);
+    final tax = bill['tax_minor'] as int;
+    if (tax > 0) ticket.text('Tax: ${_money(tax)}', align: PrintAlign.right);
+    final service = bill['service_charge_minor'] as int;
+    if (service > 0) ticket.text('Service: ${_money(service)}', align: PrintAlign.right);
+    ticket.text('TOTAL: ${_money(bill['total_minor'] as int)}',
+      align: PrintAlign.right,
+      style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
+    ticket.feed(1);
+    ticket.text('Thank you!', align: PrintAlign.center);
+    ticket.feed(3);
+    ticket.cut();
+    await _send(profile, ticket);
+  }
+
+  Future<void> _printKot(
+    PrinterProfile profile,
+    Map<String, Object?> bill,
+    Map<String, Object?> kot,
+    List<Map<String, Object?>> items,
+  ) async {
+    final ticket = await Ticket.create(
+      profile.paperWidth == 58 ? PaperSize.mm58 : PaperSize.mm80,
+    );
+    _header(ticket, bill);
+    ticket.text('KITCHEN ORDER TICKET',
+      align: PrintAlign.center,
+      style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
+    ticket.separator();
+    ticket.text('KOT #${kot['ticket_no']}   Order #${bill['order_no']}');
+    ticket.text('Department: ${kot['department_name'] ?? 'Kitchen'}');
+    ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
+    final table = bill['table_name'] as String?;
+    if (table != null) ticket.text('TABLE: $table',
+      style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
+    ticket.text('Time: ${_date(bill['created_at'] as String)}');
+    ticket.separator();
+    for (final item in items) {
+      final qty = (item['qty_milli'] as int) / 1000;
+      ticket.text('${_qty(qty)} x ${item['item_name_snapshot']}',
+        style: const PrintTextStyle(bold: true, height: TextSize.size2));
+      final variant = item['variant_name_snapshot'] as String?;
+      if (variant != null && variant.isNotEmpty) ticket.text('  $variant');
+      final notes = (item['item_notes'] as String?) ?? (item['kot_notes'] as String?);
+      if (notes != null && notes.isNotEmpty) ticket.text('  NOTE: $notes');
+    }
+    ticket.feed(3);
+    ticket.cut();
+    await _send(profile, ticket);
+  }
+
+  void _header(Ticket ticket, Map<String, Object?> bill) {
+    final name = (bill['restaurant_name'] as String?) ?? 'Restaurant';
+    final address = (bill['restaurant_address'] as String?) ?? '';
+    final phone = (bill['restaurant_phone'] as String?) ?? '';
+    ticket.text(name, align: PrintAlign.center,
+      style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
+    if (address.isNotEmpty) ticket.text(address, align: PrintAlign.center);
+    if (phone.isNotEmpty) ticket.text(phone, align: PrintAlign.center);
+  }
+
+  Future<void> _send(PrinterProfile profile, Ticket ticket) async {
+    final manager = PrinterManager();
+    try {
+      final device = switch (profile.connectionType) {
+        'network' => NetworkPrinterDevice(name: profile.name, host: profile.address, port: profile.port),
+        'bluetooth' => BluetoothPrinterDevice(name: profile.name, address: profile.address),
+        'ble' => BlePrinterDevice(name: profile.name, deviceId: profile.address),
+        'usb' => UsbPrinterDevice(
+          name: profile.name,
+          identifier: profile.address,
+          usbPlatform: profile.usbPlatform == 'desktop' ? UsbPlatform.desktop : UsbPlatform.android,
+        ),
+        _ => throw ArgumentError('Unsupported printer connection type.'),
+      };
+      await manager.connect(device);
+      await manager.printTicket(ticket);
+      await manager.disconnect();
+    } finally {
+      await manager.dispose();
+    }
+  }
+
+  String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
+  String _qty(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+  String _date(String value) => DateTime.tryParse(value)?.toLocal().toString() ?? value;
+}
