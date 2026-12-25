@@ -88,6 +88,69 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     amount.dispose(); reason.dispose();
   }
 
+  Future<void> _showShiftReport(Map<String, Object?> item) async {
+    final db = await ref.read(posDatabaseProvider.future);
+    final summary = await ShiftRepository(db).cashSummary(item['id']! as String);
+    if (!mounted) return;
+    final expected = item['expected_cash_minor'] as int? ?? 0;
+    final counted = item['counted_cash_minor'] as int? ?? 0;
+    final difference = item['difference_minor'] as int? ?? 0;
+    final closedAt = DateTime.tryParse(item['closed_at'] as String? ?? '');
+    final dateLabel = closedAt == null
+        ? 'Date unavailable'
+        : closedAt.toLocal().toString().substring(0, 16);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Closed shift report'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Cashier: ${item['cashier_name'] ?? 'Cashier'}'),
+              Text('Closed: $dateLabel'),
+              const Divider(),
+              _reportRow('Opening cash', item['opening_cash_minor'] as int? ?? 0),
+              _reportRow('Cash sales', summary['cash_sales'] ?? 0),
+              _reportRow('Cash received', summary['cash_received'] ?? 0),
+              _reportRow('Cash refunds', -(summary['cash_refunds'] ?? 0)),
+              _reportRow('Cash expenses', -(summary['cash_expenses'] ?? 0)),
+              _reportRow('Cash paid out', -(summary['cash_paid_out'] ?? 0)),
+              _reportRow('Cash deposits', -(summary['cash_deposits'] ?? 0)),
+              const Divider(),
+              _reportRow('Expected cash', expected),
+              _reportRow('Counted cash', counted),
+              _reportRow('Difference', difference),
+              if ((item['close_reason'] as String? ?? '').isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('Closing note: ${item['close_reason']}'),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reportRow(String label, int amount) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(child: Text(label)),
+        const SizedBox(width: 12),
+        Text(_money(amount)),
+      ],
+    ),
+  );
+
   Future<int> _expected() async {
     final db = await ref.read(posDatabaseProvider.future);
     return ShiftRepository(db).expectedCash(_shift!);
@@ -201,6 +264,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
                         : closedAt.toLocal().toString().substring(0, 16);
                     return Card(
                       child: ListTile(
+                        onTap: () => _showShiftReport(item),
                         leading: Icon(
                           difference == 0 ? Icons.check_circle_outline : Icons.warning_amber_outlined,
                           color: difference == 0 ? Colors.green : Theme.of(context).colorScheme.error,
