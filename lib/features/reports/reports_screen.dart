@@ -16,6 +16,7 @@ class ReportsScreen extends ConsumerStatefulWidget {
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   DateTime _date = DateTime.now();
   DailySalesReport? _report;
+  DailySalesReport? _previousReport;
   bool _loading = true;
   String? _error;
 
@@ -26,12 +27,21 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     try {
       final profile = await ref.read(restaurantProfileProvider.future);
       final db = await ref.read(posDatabaseProvider.future);
-      final report = await ReportsRepository(db).loadDailySales(
-        branchId: profile.branchId,
-        date: _date,
-      );
+      final repository = ReportsRepository(db);
+      final selectedDate = DateTime(_date.year, _date.month, _date.day);
+      final results = await Future.wait([
+        repository.loadDailySales(branchId: profile.branchId, date: selectedDate),
+        repository.loadDailySales(
+          branchId: profile.branchId,
+          date: selectedDate.subtract(const Duration(days: 1)),
+        ),
+      ]);
       if (!mounted) return;
-      setState(() { _report = report; _loading = false; });
+      setState(() {
+        _report = results[0];
+        _previousReport = results[1];
+        _loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() { _error = e.toString(); _loading = false; });
@@ -138,6 +148,26 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           ]),
                         ],
                       ))),
+                      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Compared with previous day',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 10),
+                          _comparisonMetric(
+                            'Gross sales',
+                            report.grossSalesMinor,
+                            _previousReport?.grossSalesMinor ?? 0,
+                          ),
+                          const SizedBox(height: 8),
+                          _comparisonMetric(
+                            'Bill count',
+                            report.billCount,
+                            _previousReport?.billCount ?? 0,
+                            isCount: true,
+                          ),
+                        ],
+                      ))),
                       Text('Sales breakdown', style: Theme.of(context).textTheme.titleLarge),
                       Card(child: Column(children: [
                         _row('Discounts', report.discountMinor),
@@ -161,6 +191,31 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           trailing: Text(_money((bill['total_minor'] as num?)?.toInt() ?? 0)),
                         ))),
                     ]),
+    );
+  }
+
+  Widget _comparisonMetric(String label, int current, int previous, {bool isCount = false}) {
+    final difference = current - previous;
+    final percent = previous == 0
+        ? null
+        : (difference / previous.abs()) * 100;
+    final direction = difference > 0 ? '↑' : difference < 0 ? '↓' : '—';
+    final change = percent == null
+        ? (current == 0 ? 'No change' : 'No previous-day data')
+        : '$direction ${percent.abs().toStringAsFixed(1)}%';
+    final color = difference > 0
+        ? Colors.green
+        : difference < 0
+            ? Colors.red
+            : Theme.of(context).colorScheme.onSurfaceVariant;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(child: Text(label)),
+        Text(isCount ? '$current' : _money(current)),
+        const SizedBox(width: 10),
+        Text(change, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+      ],
     );
   }
 
