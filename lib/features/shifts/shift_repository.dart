@@ -73,7 +73,8 @@ class ShiftRepository {
     final name = cashierName.trim();
     if (name.isEmpty) throw ArgumentError('Cashier ka naam zaroori hai.');
     if (openingCashMinor < 0) throw ArgumentError('Opening cash negative nahi ho sakta.');
-    if (!RegExp(r'^[0-9]{4,6}.hasMatch(cashierPin)) {
+    if (cashierPin.length < 4 || cashierPin.length > 6 ||
+        !cashierPin.codeUnits.every((digit) => digit >= 48 && digit <= 57)) {
       throw ArgumentError('PIN 4 se 6 digits ka hona chahiye.');
     }
     if (cashierPin != confirmPin) {
