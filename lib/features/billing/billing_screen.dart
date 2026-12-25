@@ -5,7 +5,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
 import 'billing_repository.dart';
-import 'billing_calculation.dart';
+import 'billing_calculation.dart';\nimport '../printers/printer_auto_print_service.dart';
 
 class _PaymentDraft {
   _PaymentDraft(int amountMinor)
@@ -326,6 +326,14 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       setState(() { _saving = false; _cart.clear(); _tableId = null; });
       _message('Bill #${saved.billNo} saved • ${saved.status.toUpperCase()} • ${_format(saved.totalMinor)}');
       final db = await ref.read(posDatabaseProvider.future);
+      try {
+        final printWarnings = await PrinterAutoPrintService(db).printAfterCheckout(saved.billId);
+        if (printWarnings.isNotEmpty && mounted) {
+          _message('Sale saved, but printing needs attention: ${printWarnings.join(' • ')}');
+        }
+      } catch (printError) {
+        if (mounted) _message('Sale saved successfully. Automatic printing failed: $printError');
+      }
       final tables = await _billingRepo!.availableTables(_branchId!);
       if (mounted) setState(() => _tables = tables);
       await _load(db);
