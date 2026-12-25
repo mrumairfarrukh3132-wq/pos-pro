@@ -44,15 +44,21 @@ class ShiftRepository {
     if (name.isEmpty) throw ArgumentError('Cashier ka naam zaroori hai.');
     if (openingCashMinor < 0) throw ArgumentError('Opening cash negative nahi ho sakta.');
     await database.transaction((txn) async {
+      final drawers = await txn.query(
+        'cash_drawers',
+        columns: ['id'],
+        where: 'id = ? AND branch_id = ? AND is_active = 1',
+        whereArgs: [drawerId, branchId],
+        limit: 1,
+      );
+      if (drawers.isEmpty) throw StateError('Cash drawer is branch ke liye active nahi hai.');
       final existing = await txn.query('shifts',
           where: "drawer_id = ? AND status = 'open'", whereArgs: [drawerId], limit: 1);
       if (existing.isNotEmpty) throw StateError('Is drawer ki shift pehle se open hai.');
       final users = await txn.query('users',
           where: 'branch_id = ? AND display_name = ? AND is_active = 1',
           whereArgs: [branchId, name], limit: 1);
-      final cashierId = users.isNotEmpty
-          ? users.first['id']! as String
-          : _uuid.v4();
+      final cashierId = users.isNotEmpty ? users.first['id']! as String : _uuid.v4();
       if (users.isEmpty) {
         await txn.insert('users', {
           'id': cashierId, 'branch_id': branchId, 'display_name': name,
@@ -60,9 +66,17 @@ class ShiftRepository {
         });
       }
       final now = DateTime.now().toUtc().toIso8601String();
+      final shiftId = _uuid.v4();
       await txn.insert('shifts', {
-        'id': _uuid.v4(), 'drawer_id': drawerId, 'cashier_id': cashierId,
+        'id': shiftId, 'drawer_id': drawerId, 'cashier_id': cashierId,
         'opened_at': now, 'opening_cash_minor': openingCashMinor, 'status': 'open',
+      });
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': cashierId,
+        'action': 'shift_opened', 'entity_type': 'shift', 'entity_id': shiftId,
+        'reason': 'Shift opened',
+        'details_json': '{"opening_cash_minor":$openingCashMinor,"drawer_id":"$drawerId"}',
+        'created_at': now,
       });
     });
   }
@@ -125,14 +139,31 @@ class ShiftRepository {
     const allowed = {'cash_received', 'cash_paid_out', 'cash_deposit'};
     if (!allowed.contains(type)) throw ArgumentError('Invalid cash movement type.');
     if (amountMinor <= 0) throw ArgumentError('Amount zero se zyada hona chahiye.');
-    if (reason.trim().isEmpty) throw ArgumentError('Reason zaroori hai.');
-    final open = await database.raw.query('shifts',
-        where: "id = ? AND status = 'open'", whereArgs: [shiftId], limit: 1);
-    if (open.isEmpty) throw StateError('Shift open nahi hai.');
-    await database.raw.insert('cash_transactions', {
-      'id': _uuid.v4(), 'drawer_id': drawerId, 'shift_id': shiftId,
-      'type': type, 'amount_minor': amountMinor, 'payment_method': 'cash',
-      'reason': reason.trim(), 'created_at': DateTime.now().toUtc().toIso8601String(),
+    final note = reason.trim();
+    if (note.isEmpty) throw ArgumentError('Reason zaroori hai.');
+    await database.transaction((txn) async {
+      final rows = await txn.rawQuery('''
+        SELECT s.cashier_id, d.branch_id
+        FROM shifts s JOIN cash_drawers d ON d.id = s.drawer_id
+        WHERE s.id = ? AND s.drawer_id = ? AND s.status = 'open' AND d.is_active = 1
+        LIMIT 1
+      ''', [shiftId, drawerId]);
+      if (rows.isEmpty) throw StateError('Shift open nahi hai ya cash drawer match nahi karta.');
+      final actorId = rows.first['cashier_id'] as String;
+      final branchId = rows.first['branch_id'] as String;
+      final now = DateTime.now().toUtc().toIso8601String();
+      await txn.insert('cash_transactions', {
+        'id': _uuid.v4(), 'drawer_id': drawerId, 'shift_id': shiftId,
+        'type': type, 'amount_minor': amountMinor, 'payment_method': 'cash',
+        'reason': note, 'actor_id': actorId, 'created_at': now,
+      });
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': actorId,
+        'action': type, 'entity_type': 'cash_transaction', 'entity_id': shiftId,
+        'reason': note,
+        'details_json': '{"amount_minor":$amountMinor,"drawer_id":"$drawerId"}',
+        'created_at': now,
+      });
     });
   }
 
@@ -147,6 +178,10 @@ class ShiftRepository {
           where: "id = ? AND status = 'open'", whereArgs: [shiftId], limit: 1);
       if (rows.isEmpty) throw StateError('Shift pehle hi close ho chuki hai ya open nahi hai.');
       final shift = rows.first;
+      final drawers = await txn.query('cash_drawers',
+          columns: ['branch_id'], where: 'id = ?', whereArgs: [shift['drawer_id']], limit: 1);
+      if (drawers.isEmpty) throw StateError('Shift ka cash drawer nahi mila.');
+      final branchId = drawers.first['branch_id'] as String;
       final summary = await _cashSummary(txn, shiftId);
       final expected = ShiftCashCalculator(
         openingCash: shift['opening_cash_minor']! as int,
@@ -158,19 +193,20 @@ class ShiftRepository {
         cashDeposits: summary['cash_deposits']!,
       ).expectedClosing;
       final difference = countedCashMinor - expected;
-      if (difference != 0 && reason.trim().isEmpty) {
+      final note = reason.trim();
+      if (difference != 0 && note.isEmpty) {
         throw ArgumentError('Cash difference ki wajah likhna zaroori hai.');
       }
       final now = DateTime.now().toUtc().toIso8601String();
       await txn.update('shifts', {
         'closed_at': now, 'expected_cash_minor': expected,
         'counted_cash_minor': countedCashMinor, 'difference_minor': difference,
-        'close_reason': reason.trim().isEmpty ? null : reason.trim(), 'status': 'closed',
+        'close_reason': note.isEmpty ? null : note, 'status': 'closed',
       }, where: "id = ? AND status = 'open'", whereArgs: [shiftId]);
       await txn.insert('audit_logs', {
-        'id': _uuid.v4(), 'branch_id': null, 'actor_id': shift['cashier_id'],
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': shift['cashier_id'],
         'action': 'shift_closed', 'entity_type': 'shift', 'entity_id': shiftId,
-        'reason': reason.trim().isEmpty ? 'Shift closed' : reason.trim(),
+        'reason': note.isEmpty ? 'Shift closed' : note,
         'details_json': '{"expected_cash_minor":$expected,"counted_cash_minor":$countedCashMinor,"difference_minor":$difference}',
         'created_at': now,
       });
