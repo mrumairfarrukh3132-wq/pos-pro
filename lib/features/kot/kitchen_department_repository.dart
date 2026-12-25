@@ -3,7 +3,24 @@ import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
 
 class KitchenDepartment {
-  const KitchenDepartment({required this.id, required this.name, this.printerProfileId, this.printerName});\n  final String id;\n  final String name;\n  final String? printerProfileId;\n  final String? printerName;\n}\n\nclass KitchenPrinterOption {\n  const KitchenPrinterOption({required this.id, required this.name});\n  final String id;\n  final String name;
+  const KitchenDepartment({
+    required this.id,
+    required this.name,
+    this.printerProfileId,
+    this.printerName,
+  });
+
+  final String id;
+  final String name;
+  final String? printerProfileId;
+  final String? printerName;
+}
+
+class KitchenPrinterOption {
+  const KitchenPrinterOption({required this.id, required this.name});
+
+  final String id;
+  final String name;
 }
 
 class KitchenDepartmentRepository {
@@ -19,10 +36,19 @@ class KitchenDepartmentRepository {
 
   Future<List<KitchenDepartment>> load() async {
     final branch = await branchId();
-    final rows = await database.raw.rawQuery('''\n      SELECT d.id, d.name, d.printer_profile_id, p.name AS printer_name\n      FROM kitchen_departments d\n      LEFT JOIN printer_profiles p ON p.id = d.printer_profile_id\n      WHERE d.branch_id = ?\n      ORDER BY d.name COLLATE NOCASE\n    ''', [branch]);
+    final rows = await database.raw.rawQuery('''
+      SELECT d.id, d.name, d.printer_profile_id, p.name AS printer_name
+      FROM kitchen_departments d
+      LEFT JOIN printer_profiles p ON p.id = d.printer_profile_id
+      WHERE d.branch_id = ?
+      ORDER BY d.name COLLATE NOCASE
+    ''', [branch]);
     return rows.map((row) => KitchenDepartment(
       id: row['id']! as String,
-      name: row['name']! as String,\n      printerProfileId: row['printer_profile_id'] as String?,\n      printerName: row['printer_name'] as String?,\n    )).toList();
+      name: row['name']! as String,
+      printerProfileId: row['printer_profile_id'] as String?,
+      printerName: row['printer_name'] as String?,
+    )).toList();
   }
 
   Future<List<KitchenPrinterOption>> loadPrinters() async {
@@ -44,15 +70,19 @@ class KitchenDepartmentRepository {
     final branch = await branchId();
     if (printerProfileId != null) {
       final matches = await database.raw.query(
-        'printer_profiles', columns: ['id'],
+        'printer_profiles',
+        columns: ['id'],
         where: 'id = ? AND branch_id = ? AND is_active = 1 AND document_type IN (?, ?)',
-        whereArgs: [printerProfileId, branch, 'kot', 'both'], limit: 1,
+        whereArgs: [printerProfileId, branch, 'kot', 'both'],
+        limit: 1,
       );
       if (matches.isEmpty) throw ArgumentError('Choose an active KOT printer.');
     }
     await database.raw.update(
-      'kitchen_departments', {'printer_profile_id': printerProfileId},
-      where: 'id = ? AND branch_id = ?', whereArgs: [departmentId, branch],
+      'kitchen_departments',
+      {'printer_profile_id': printerProfileId},
+      where: 'id = ? AND branch_id = ?',
+      whereArgs: [departmentId, branch],
     );
   }
 
@@ -74,8 +104,10 @@ class KitchenDepartmentRepository {
       });
     } else {
       final changed = await database.raw.update(
-        'kitchen_departments', {'name': clean},
-        where: 'id = ? AND branch_id = ?', whereArgs: [id, branch],
+        'kitchen_departments',
+        {'name': clean},
+        where: 'id = ? AND branch_id = ?',
+        whereArgs: [id, branch],
       );
       if (changed != 1) throw StateError('Department was not found.');
     }
