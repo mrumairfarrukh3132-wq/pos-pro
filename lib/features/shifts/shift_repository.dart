@@ -32,7 +32,7 @@ class ShiftRepository {
     var digest = utf8.encode(parts[0] + ':' + pin);
     final saltBytes = utf8.encode(parts[0]);
     for (var i = 0; i < 12000; i++) {
-      digest = Hmac(sha256, saltBytes).convert(digest).bytes;
+      digest = Uint8List.fromList(Hmac(sha256, saltBytes).convert(digest).bytes);
     }
     final encoded = digest.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
     return encoded == parts[1];
