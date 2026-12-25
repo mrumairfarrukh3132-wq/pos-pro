@@ -12,6 +12,9 @@ class DailySalesReport {
     required this.refundMinor,
     required this.paymentTotals,
     required this.recentBills,
+    required this.expenseMinor,
+    required this.expensesByCategory,
+    required this.hourlySales,
   });
 
   final DateTime date;
@@ -24,6 +27,9 @@ class DailySalesReport {
   final int refundMinor;
   final Map<String, int> paymentTotals;
   final List<Map<String, Object?>> recentBills;
+  final int expenseMinor;
+  final Map<String, int> expensesByCategory;
+  final Map<int, int> hourlySales;
 
   int get averageBillMinor => billCount == 0 ? 0 : grossSalesMinor ~/ billCount;
 }
@@ -65,6 +71,23 @@ class ReportsRepository {
       JOIN bills b ON b.id = r.bill_id
       WHERE b.branch_id = ? AND r.created_at >= ? AND r.created_at < ?
     ''', [branchId, start, end]);
+    final expenses = await database.raw.rawQuery('''
+      SELECT COALESCE(c.name, 'Uncategorised') AS category,
+        COALESCE(SUM(e.amount_minor), 0) AS amount
+      FROM expenses e
+      LEFT JOIN expense_categories c ON c.id = e.category_id
+      WHERE e.branch_id = ? AND e.created_at >= ? AND e.created_at < ?
+      GROUP BY c.name ORDER BY amount DESC
+    ''', [branchId, start, end]);
+    final hourly = await database.raw.rawQuery('''
+      SELECT CAST(strftime('%H', COALESCE(posted_at, created_at)) AS INTEGER) AS hour,
+        COALESCE(SUM(total_minor), 0) AS amount
+      FROM bills
+      WHERE branch_id = ? AND status != 'void'
+        AND COALESCE(posted_at, created_at) >= ?
+        AND COALESCE(posted_at, created_at) < ?
+      GROUP BY hour ORDER BY hour
+    ''', [branchId, start, end]);
     final recent = await database.raw.rawQuery('''
       SELECT bill_no, total_minor, status, created_at
       FROM bills
@@ -90,6 +113,18 @@ class ReportsRepository {
       refundMinor: (refunds.first['amount'] as num?)?.toInt() ?? 0,
       paymentTotals: paymentTotals,
       recentBills: recent,
+      expenseMinor: expenses.fold<int>(0,
+          (sum, row) => sum + ((row['amount'] as num?)?.toInt() ?? 0)),
+      expensesByCategory: {
+        for (final row in expenses)
+          (row['category'] as String? ?? 'Uncategorised'):
+              (row['amount'] as num?)?.toInt() ?? 0,
+      },
+      hourlySales: {
+        for (final row in hourly)
+          (row['hour'] as num?)?.toInt() ?? 0:
+              (row['amount'] as num?)?.toInt() ?? 0,
+      },
     );
   }
 }
