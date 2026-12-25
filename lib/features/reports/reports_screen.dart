@@ -205,6 +205,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   Widget _weekTrendCard() {
+    final weeklySales = _weekReports.fold<int>(
+      0,
+      (sum, item) => sum + item.grossSalesMinor,
+    );
+    final weeklyBills = _weekReports.fold<int>(
+      0,
+      (sum, item) => sum + item.billCount,
+    );
+    final bestDay = _weekReports.isEmpty
+        ? null
+        : _weekReports.reduce((a, b) =>
+            a.grossSalesMinor >= b.grossSalesMinor ? a : b);
     final maxSales = _weekReports.fold<int>(
       0,
       (highest, item) => item.grossSalesMinor > highest
@@ -218,7 +230,26 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('7-day sales trend',
+            const Text('7-day sales summary',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _metric('Total sales', _money(weeklySales))),
+                Expanded(child: _metric('Total bills', '$weeklyBills')),
+                Expanded(child: _metric('Daily average',
+                    _money(weeklySales ~/ 7))),
+              ],
+            ),
+            if (bestDay != null && bestDay.grossSalesMinor > 0) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Best day: ${bestDay.date.day.toString().padLeft(2, '0')}/${bestDay.date.month.toString().padLeft(2, '0')} — ${_money(bestDay.grossSalesMinor)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            const Divider(height: 22),
+            const Text('Daily sales trend',
                 style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
             for (final item in _weekReports) ...[
