@@ -27,8 +27,14 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
 
   int _minor(String value) {
     final amount = double.tryParse(value.trim());
-    if (amount == null || amount < 0) throw const FormatException('Amount sahi enter karein.');
-    return (amount * 100).round();
+    if (amount == null || !amount.isFinite || amount < 0) {
+      throw const FormatException('Valid amount enter karein.');
+    }
+    final minor = (amount * 100).round();
+    if (minor > 9000000000000000) {
+      throw const FormatException('Amount bohat zyada hai.');
+    }
+    return minor;
   }
   String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
 
