@@ -13,7 +13,8 @@ class KitchenDepartmentsScreen extends ConsumerStatefulWidget {
 
 class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScreen> {
   Future<List<KitchenDepartment>>? _future;
-  KitchenDepartmentRepository? _repository;\n  Future<List<KitchenPrinterOption>>? _printersFuture;
+  KitchenDepartmentRepository? _repository;
+  Future<List<KitchenPrinterOption>>? _printersFuture;
 
   void _reload() {
     if (_repository != null) setState(() => _future = _repository!.load());
@@ -34,7 +35,8 @@ class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScr
         error: (error, _) => Center(child: Text('Database error: $error')),
         data: (db) {
           _repository ??= KitchenDepartmentRepository(db);
-          _future ??= _repository!.load();\n          _printersFuture ??= _repository!.loadPrinters();
+          _future ??= _repository!.load();
+          _printersFuture ??= _repository!.loadPrinters();
           return FutureBuilder<List<KitchenDepartment>>(
             future: _future,
             builder: (context, snapshot) {
