@@ -61,7 +61,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ]),
     ];
     String cell(String value) => '"' + value.replaceAll('"', '""') + '"';
-    final csv = rows.map((row) => row.map(cell).join(',')).join('\\r\\n');
+    final csv = rows.map((row) => row.map(cell).join(',')).join('\r\n');
     await Clipboard.setData(ClipboardData(text: csv));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
