@@ -59,10 +59,22 @@ jobs:
           if gradle_file is None:
               raise SystemExit('Could not locate unified_esc_pos_printer Android Gradle file')
           source = gradle_file.read_text()
-          updated = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', source)
-          updated = re.sub(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', updated)
-          if updated == source:
-              raise SystemExit(f'Could not identify compileSdk declaration in {gradle_file}')
+          lines = source.splitlines(keepends=True)
+          updated_lines = []
+          changed = False
+          for line in lines:
+              if 'compileSdk' in line and '=' in line and not line.lstrip().startswith('//'):
+                  prefix, _ = line.split('=', 1)
+                  line = prefix + '= 36' + ('\\n' if line.endswith('\\n') else '')
+                  changed = True
+              elif 'compileSdkVersion' in line and not line.lstrip().startswith('//'):
+                  prefix = line.split('compileSdkVersion', 1)[0]
+                  line = prefix + 'compileSdkVersion 36' + ('\\n' if line.endswith('\\n') else '')
+                  changed = True
+              updated_lines.append(line)
+          updated = ''.join(updated_lines)
+          if not changed:
+              raise SystemExit(f'Could not identify compileSdk declaration in {gradle_file}:\\n{source}')
           gradle_file.write_text(updated)
           print(f'Updated printer plugin compileSdk to 36: {gradle_file}')
           PY
