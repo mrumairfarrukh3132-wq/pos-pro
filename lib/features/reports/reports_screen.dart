@@ -69,6 +69,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     );
   }
 
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      helpText: 'Select report date',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _date = DateTime(picked.year, picked.month, picked.day));
+    _load();
+  }
+
   void _changeDay(int days) {
     setState(() => _date = _date.add(Duration(days: days)));
     _load();
@@ -85,6 +98,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final report = _report;
     return Scaffold(
       appBar: AppBar(title: const Text('Sales reports'), actions: [
+        IconButton(tooltip: 'Choose report date', onPressed: _loading ? null : _pickDate, icon: const Icon(Icons.calendar_month)),
         IconButton(tooltip: 'Copy CSV report', onPressed: _loading || report == null ? null : () => _copyCsv(report), icon: const Icon(Icons.copy_all)),
         IconButton(tooltip: 'Refresh report', onPressed: _loading ? null : _load,
           icon: const Icon(Icons.refresh)),
