@@ -219,7 +219,16 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final profile = ref.watch(restaurantProfileProvider);
     final db = ref.watch(posDatabaseProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Cash drawer & shifts')),
+      appBar: AppBar(
+        title: const Text('Cash drawer & shifts'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh shift data',
+            onPressed: _busy ? null : () => _run((_) async {}),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: profile.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Profile error: $e')),
