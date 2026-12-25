@@ -76,8 +76,10 @@ class ShiftRepository {
       WHERE shift_id = ? AND method = 'cash' AND status = 'captured'
     """, [shiftId]);
     final refunds = await db.rawQuery("""
-      SELECT COALESCE(SUM(amount_minor),0) AS total FROM refunds
-      WHERE shift_id = ?
+      SELECT COALESCE(SUM(r.amount_minor),0) AS total
+      FROM refunds r
+      JOIN payments p ON p.id = r.payment_id
+      WHERE r.shift_id = ? AND p.method = 'cash'
     """, [shiftId]);
     final expenses = await db.rawQuery("""
       SELECT COALESCE(SUM(amount_minor),0) AS total FROM expenses
