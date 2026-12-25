@@ -269,3 +269,4 @@ class ShiftRepository {
       });
     });
   }
+}
