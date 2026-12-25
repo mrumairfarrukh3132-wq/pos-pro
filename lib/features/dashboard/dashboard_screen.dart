@@ -15,7 +15,7 @@ class DashboardScreen extends StatelessWidget {
     _ActionTile(icon:Icons.soup_kitchen_outlined,title:'Kitchen departments',subtitle:'Manage BBQ, Chinese, Drinks and other stations',onTap:()=>context.go('/kitchen-departments')),
     _ActionTile(icon:Icons.print_outlined,title:'Printers & receipts',subtitle:'Bluetooth, USB, Wi-Fi printers and test print',onTap:()=>context.go('/printers')),
     _ActionTile(icon:Icons.table_bar,title:'Tables & halls',subtitle:'Manage halls, tables, seating and status',onTap:()=>context.go('/tables')),
-    const _ActionTile(icon:Icons.point_of_sale,title:'Cash drawer & shifts',subtitle:'Open or close a cashier shift'),
+    _ActionTile(icon:Icons.point_of_sale,title:'Cash drawer & shifts',subtitle:'Open or close a cashier shift',onTap:()=>context.go('/shifts')),
     const SizedBox(height:12),Text('Offline-first • Secure • Built for restaurants',textAlign:TextAlign.center,style:TextStyle(color:fg.withValues(alpha:.55),fontSize:12)),
    ])));
  }
