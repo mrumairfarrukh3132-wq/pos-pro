@@ -72,7 +72,13 @@ class ShiftRepository {
     final name = cashierName.trim();
     if (name.isEmpty) throw ArgumentError('Cashier ka naam zaroori hai.');
     if (openingCashMinor < 0) throw ArgumentError('Opening cash negative nahi ho sakta.');
-    if (!RegExp(r'^\d{4,6}    await database.transaction((txn) async {
+    if (!RegExp('^[0-9]{4,6}$').hasMatch(cashierPin)) {
+      throw ArgumentError('PIN 4 se 6 digits ka hona chahiye.');
+    }
+    if (cashierPin != confirmPin) {
+      throw ArgumentError('PIN aur confirmation match nahi karte.');
+    }
+    await database.transaction((txn) async {
       final drawers = await txn.query(
         'cash_drawers',
         columns: ['id'],
