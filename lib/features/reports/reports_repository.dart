@@ -15,6 +15,9 @@ class DailySalesReport {
     required this.expenseMinor,
     required this.expensesByCategory,
     required this.hourlySales,
+    required this.discountBreakdown,
+    required this.refundDetails,
+    required this.voidDetails,
   });
 
   final DateTime date;
@@ -30,6 +33,9 @@ class DailySalesReport {
   final int expenseMinor;
   final Map<String, int> expensesByCategory;
   final Map<int, int> hourlySales;
+  final Map<String, int> discountBreakdown;
+  final List<Map<String, Object?>> refundDetails;
+  final List<Map<String, Object?>> voidDetails;
 
   int get averageBillMinor => billCount == 0 ? 0 : grossSalesMinor ~/ billCount;
 }
@@ -88,6 +94,38 @@ class ReportsRepository {
         AND COALESCE(posted_at, created_at) < ?
       GROUP BY hour ORDER BY hour
     ''', [branchId, start, end]);
+    final discountRows = await database.raw.rawQuery('''
+      SELECT COALESCE(NULLIF(reason, ''), 'Unspecified') AS reason,
+        COALESCE(SUM(amount_minor), 0) AS amount
+      FROM bill_adjustments a
+      JOIN bills b ON b.id = a.bill_id
+      WHERE b.branch_id = ? AND a.type = 'discount'
+        AND a.created_at >= ? AND a.created_at < ?
+      GROUP BY reason ORDER BY amount DESC
+    ''', [branchId, start, end]);
+    final refundDetails = await database.raw.rawQuery('''
+      SELECT r.id, b.bill_no, r.amount_minor, r.reason, r.created_at,
+        COALESCE(p.method, 'Unknown') AS payment_method,
+        COALESCE(u.display_name, 'Not recorded') AS approved_by
+      FROM refunds r
+      JOIN bills b ON b.id = r.bill_id
+      LEFT JOIN payments p ON p.id = r.payment_id
+      LEFT JOIN users u ON u.id = r.approved_by
+      WHERE b.branch_id = ? AND r.created_at >= ? AND r.created_at < ?
+      ORDER BY r.created_at DESC LIMIT 100
+    ''', [branchId, start, end]);
+    final voidDetails = await database.raw.rawQuery('''
+      SELECT b.id, b.bill_no, b.total_minor, b.created_at,
+        COALESCE((SELECT al.reason FROM audit_logs al
+          WHERE al.entity_type = 'bill' AND al.entity_id = b.id
+            AND al.reason IS NOT NULL AND al.reason != ''
+          ORDER BY al.created_at DESC LIMIT 1), 'Reason not recorded') AS reason
+      FROM bills b
+      WHERE b.branch_id = ? AND b.status = 'void'
+        AND COALESCE(b.posted_at, b.created_at) >= ?
+        AND COALESCE(b.posted_at, b.created_at) < ?
+      ORDER BY b.created_at DESC LIMIT 100
+    ''', [branchId, start, end]);
     final recent = await database.raw.rawQuery('''
       SELECT bill_no, total_minor, status, created_at
       FROM bills
@@ -125,6 +163,13 @@ class ReportsRepository {
           (row['hour'] as num?)?.toInt() ?? 0:
               (row['amount'] as num?)?.toInt() ?? 0,
       },
+      discountBreakdown: {
+        for (final row in discountRows)
+          (row['reason'] as String? ?? 'Unspecified'):
+              (row['amount'] as num?)?.toInt() ?? 0,
+      },
+      refundDetails: refundDetails,
+      voidDetails: voidDetails,
     );
   }
 }
