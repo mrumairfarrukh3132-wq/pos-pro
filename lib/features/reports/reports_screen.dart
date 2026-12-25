@@ -17,6 +17,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   DateTime _date = DateTime.now();
   DailySalesReport? _report;
   DailySalesReport? _previousReport;
+  List<DailySalesReport> _weekReports = [];
   bool _loading = true;
   String? _error;
 
@@ -36,10 +37,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           date: selectedDate.subtract(const Duration(days: 1)),
         ),
       ]);
+      final weekReports = await Future.wait(List.generate(
+        7,
+        (index) => repository.loadDailySales(
+          branchId: profile.branchId,
+          date: selectedDate.subtract(Duration(days: 6 - index)),
+        ),
+      ));
       if (!mounted) return;
       setState(() {
         _report = results[0];
         _previousReport = results[1];
+        _weekReports = weekReports;
         _loading = false;
       });
     } catch (e) {
@@ -168,6 +177,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           ),
                         ],
                       ))),
+                      _weekTrendCard(),
                       Text('Sales breakdown', style: Theme.of(context).textTheme.titleLarge),
                       Card(child: Column(children: [
                         _row('Discounts', report.discountMinor),
@@ -191,6 +201,57 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           trailing: Text(_money((bill['total_minor'] as num?)?.toInt() ?? 0)),
                         ))),
                     ]),
+    );
+  }
+
+  Widget _weekTrendCard() {
+    final maxSales = _weekReports.fold<int>(
+      0,
+      (highest, item) => item.grossSalesMinor > highest
+          ? item.grossSalesMinor
+          : highest,
+    );
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('7-day sales trend',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            for (final item in _weekReports) ...[
+              Row(
+                children: [
+                  SizedBox(
+                    width: 42,
+                    child: Text(weekdays[item.date.weekday - 1],
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                  Expanded(
+                    child: LinearProgressIndicator(
+                      value: maxSales == 0
+                          ? 0
+                          : item.grossSalesMinor / maxSales,
+                      minHeight: 9,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 94,
+                    child: Text(_money(item.grossSalesMinor),
+                        textAlign: TextAlign.end,
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
