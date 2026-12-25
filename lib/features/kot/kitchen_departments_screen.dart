@@ -13,7 +13,7 @@ class KitchenDepartmentsScreen extends ConsumerStatefulWidget {
 
 class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScreen> {
   Future<List<KitchenDepartment>>? _future;
-  KitchenDepartmentRepository? _repository;
+  KitchenDepartmentRepository? _repository;\n  Future<List<KitchenPrinterOption>>? _printersFuture;
 
   void _reload() {
     if (_repository != null) setState(() => _future = _repository!.load());
@@ -34,7 +34,7 @@ class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScr
         error: (error, _) => Center(child: Text('Database error: $error')),
         data: (db) {
           _repository ??= KitchenDepartmentRepository(db);
-          _future ??= _repository!.load();
+          _future ??= _repository!.load();\n          _printersFuture ??= _repository!.loadPrinters();
           return FutureBuilder<List<KitchenDepartment>>(
             future: _future,
             builder: (context, snapshot) {
@@ -58,11 +58,42 @@ class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScr
                     child: ListTile(
                       leading: const CircleAvatar(child: Icon(Icons.soup_kitchen_outlined)),
                       title: Text(department.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: const Text('Kitchen ticket destination'),
-                      trailing: IconButton(
-                        tooltip: 'Rename department',
-                        onPressed: () => _edit(department),
-                        icon: const Icon(Icons.edit_outlined),
+                      subtitle: Text(department.printerName == null
+                          ? 'KOT printer: Automatic selection'
+                          : 'KOT printer: ${department.printerName}'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FutureBuilder<List<KitchenPrinterOption>>(
+                            future: _printersFuture,
+                            builder: (context, printerSnapshot) {
+                              final printers = printerSnapshot.data ?? [];
+                              return PopupMenuButton<String>(
+                                tooltip: 'Assign KOT printer',
+                                icon: const Icon(Icons.print_outlined),
+                                onSelected: (value) => _assignPrinter(
+                                  department,
+                                  value == 'none' ? null : value,
+                                ),
+                                itemBuilder: (context) => [
+                                  const PopupMenuItem(
+                                    value: 'none',
+                                    child: Text('Automatic selection'),
+                                  ),
+                                  ...printers.map((printer) => PopupMenuItem(
+                                    value: printer.id,
+                                    child: Text(printer.name),
+                                  )),
+                                ],
+                              );
+                            },
+                          ),
+                          IconButton(
+                            tooltip: 'Rename department',
+                            onPressed: () => _edit(department),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -73,6 +104,25 @@ class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScr
         },
       ),
     );
+  }
+
+
+  Future<void> _assignPrinter(KitchenDepartment department, String? printerId) async {
+    try {
+      await _repository!.assignPrinter(department.id, printerId);
+      _reload();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Department printer assignment saved.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not assign printer: $error')),
+        );
+      }
+    }
   }
 
   Future<void> _edit([KitchenDepartment? department]) async {
