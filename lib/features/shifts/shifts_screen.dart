@@ -14,6 +14,8 @@ class ShiftsScreen extends ConsumerStatefulWidget {
 class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   final _cashier = TextEditingController(text: 'Owner');
   final _opening = TextEditingController(text: '0');
+  final _pin = TextEditingController();
+  final _confirmPin = TextEditingController();
   bool _busy = false;
   Map<String, Object?>? _drawer;
   Map<String, Object?>? _shift;
@@ -29,7 +31,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
 
   @override
-  void dispose() { _cashier.dispose(); _opening.dispose(); super.dispose(); }
+  void dispose() { _cashier.dispose(); _opening.dispose(); _pin.dispose(); _confirmPin.dispose(); super.dispose(); }
 
   Future<void> _load() async {
     final profile = await ref.read(restaurantProfileProvider.future);
@@ -60,6 +62,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final profile = await ref.read(restaurantProfileProvider.future);
     await repo.openShift(drawerId: _drawer!['id']! as String,
       branchId: profile.branchId, cashierName: _cashier.text,
+      cashierPin: _pin.text, confirmPin: _confirmPin.text,
       openingCashMinor: _minor(_opening.text));
   }
 
@@ -147,6 +150,10 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
                   TextField(controller: _cashier, decoration: const InputDecoration(labelText: 'Cashier name')),
                   TextField(controller: _opening, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Opening float (Rs)')),
+                  TextField(controller: _pin, obscureText: true, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Cashier PIN (4–6 digits)')),
+                  TextField(controller: _confirmPin, obscureText: true, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Confirm PIN')),
                   const SizedBox(height: 12),
                   FilledButton.icon(onPressed: _busy ? null : () => _run(_openShift),
                     icon: const Icon(Icons.lock_open), label: Text(_busy ? 'Please wait...' : 'Open shift')),
