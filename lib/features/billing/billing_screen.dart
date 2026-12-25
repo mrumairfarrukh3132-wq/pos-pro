@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
@@ -33,6 +34,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   bool _loading = true;
   bool _saving = false;
   String? _branchId;
+  String? _activeShiftId;
   final _money = NumberFormat('#,##0.00');
   final _discountController = TextEditingController(text: '0');
   final _taxController = TextEditingController(text: '0');
@@ -63,8 +65,14 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     _billingRepo ??= BillingRepository(database);
     final menu = await _menuRepo!.load();
     final tables = await _billingRepo!.availableTables(menu.branchId);
+    final drawerRows = await database.raw.query('cash_drawers', where: 'branch_id = ? AND is_active = 1', whereArgs: [menu.branchId], limit: 1);
+    String? activeShiftId;
+    if (drawerRows.isNotEmpty) {
+      final shifts = await database.raw.query('shifts', where: "drawer_id = ? AND status = 'open'", whereArgs: [drawerRows.first['id']], limit: 1);
+      if (shifts.isNotEmpty) activeShiftId = shifts.first['id']! as String;
+    }
     if (!mounted) return;
-    setState(() { _menu = menu; _tables = tables; _branchId = menu.branchId; _loading = false; });
+    setState(() { _menu = menu; _tables = tables; _branchId = menu.branchId; _activeShiftId = activeShiftId; _loading = false; });
   }
 
   @override
@@ -220,9 +228,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           },
         )),
       SizedBox(width: double.infinity, child: FilledButton.icon(
-        onPressed: _cart.isEmpty || _saving || !_adjustmentValid ? null : _checkout,
-        icon: const Icon(Icons.payment),
-        label: Text(_saving ? 'Saving...' : 'Checkout • ${_format(_totals.totalMinor)}'),
+        onPressed: _saving || (_cart.isNotEmpty && !_adjustmentValid) ? null : _activeShiftId == null ? () => context.go('/shifts') : _cart.isEmpty ? null : _checkout,
+        icon: Icon(_activeShiftId == null ? Icons.lock_open : Icons.payment),
+        label: Text(_saving ? 'Saving...' : _activeShiftId == null ? 'Open shift before checkout' : 'Checkout • ${_format(_totals.totalMinor)}'),
       )),
     ]),
   );
@@ -322,6 +330,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         discountMinor: totals.discountMinor,
         taxMinor: totals.taxMinor,
         serviceChargeMinor: totals.serviceChargeMinor,
+        shiftId: _activeShiftId,
       );
       if (!mounted) return;
       setState(() { _saving = false; _cart.clear(); _tableId = null; });
