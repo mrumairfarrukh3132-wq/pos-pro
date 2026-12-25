@@ -35,8 +35,8 @@ class PrinterAutoPrintService {
     );
     final printers = profiles.map(PrinterProfile.fromMap).toList();
 
-    final billPrinter = printers.where((p) =>
-      p.documentType == 'bill' || p.documentType == 'both').firstOrNull;
+    final billPrinter = _findPrinter(printers, (p) =>
+      p.documentType == 'bill' || p.documentType == 'both');
     if (billPrinter != null) {
       try {
         final items = await database.raw.rawQuery('''
@@ -68,8 +68,8 @@ class PrinterAutoPrintService {
           }
         }
       }
-      printer ??= printers.where((p) =>
-        p.documentType == 'kot' || p.documentType == 'both').firstOrNull;
+      printer ??= _findPrinter(printers, (p) =>
+        p.documentType == 'kot' || p.documentType == 'both');
       if (printer == null) continue;
       try {
         final items = await database.raw.rawQuery('''
@@ -199,7 +199,7 @@ class PrinterAutoPrintService {
     }
   }
 
-  String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
+  PrinterProfile? _findPrinter(List<PrinterProfile> profiles, bool Function(PrinterProfile) test) {\n    for (final profile in profiles) {\n      if (test(profile)) return profile;\n    }\n    return null;\n  }\n\n  String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
   String _qty(double value) => value == value.roundToDouble()
       ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
   String _date(String value) => DateTime.tryParse(value)?.toLocal().toString() ?? value;
