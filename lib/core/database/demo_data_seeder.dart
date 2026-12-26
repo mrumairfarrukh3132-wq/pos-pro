@@ -59,6 +59,7 @@ class DemoDataSeeder {
       final demoWaiterUserId = ids[65];
       final demoKitchenUserId = ids[66];
       final demoCashierUserId = ids[67];
+      final demoOwnerUserId = ids[68];
 
       const categoryNames = ['Sajji & BBQ', 'Karahi', 'Fast Food', 'Rice & Biryani', 'Drinks'];
       for (var i = 0; i < categoryNames.length; i++) {
@@ -131,6 +132,7 @@ class DemoDataSeeder {
         whereArgs: ['Order Taker', 'Kitchen', 'Cashier']);
       String roleId(String name) => roleRows.firstWhere((row) => row['name'] == name)['id'] as String;
       final demoUsers = [
+        (id: demoOwnerUserId, name: 'DEMO • Owner', pin: '0000', role: roleId('Owner')),
         (id: demoWaiterUserId, name: 'DEMO • Ali (Waiter)', pin: '1111', role: roleId('Order Taker')),
         (id: demoKitchenUserId, name: 'DEMO • Kitchen Staff', pin: '2222', role: roleId('Kitchen')),
         (id: demoCashierUserId, name: 'DEMO • Sara (Cashier)', pin: '3333', role: roleId('Cashier')),
