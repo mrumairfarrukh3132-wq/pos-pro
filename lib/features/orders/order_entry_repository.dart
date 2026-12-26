@@ -44,7 +44,7 @@ class OrderEntryRepository {
       final tableRows = await txn.rawQuery("""
         SELECT t.id FROM dining_tables t
         JOIN halls h ON h.id = t.hall_id
-        WHERE t.id = ? AND h.branch_id = ? AND t.status = 'free'
+        WHERE t.id = ? AND h.branch_id = ? AND t.status != 'cleaning'
         LIMIT 1
       """, [tableId, branchId]);
       if (tableRows.isEmpty) throw StateError('Selected table free nahi hai ya is branch ka nahi.');
