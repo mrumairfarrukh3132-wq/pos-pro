@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'sync_repository.dart';
+import 'sync_transport.dart';
 
 class SyncScreen extends ConsumerStatefulWidget {
   const SyncScreen({super.key});
@@ -18,6 +21,10 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
   Map<String,int> totals = {'devices':0,'pending':0,'conflicts':0};
   String? businessId;
   String? branchId;
+  SyncTransportServer? _syncServer;
+  String? _hostAddress;
+  String? _hostToken;
+  String? _hostDeviceName;
   @override void initState(){super.initState(); refresh();}
   Future<void> refresh() async {
     try {
@@ -37,6 +44,113 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     catch(e){if(mounted)setState(()=>error=e.toString());}
     finally{if(mounted)setState(()=>busy=false);}
   }
+  Future<void> startSyncHost() async {
+    if (branchId == null || devices.isEmpty) {
+      setState(() => error = 'Pehle active branch mein kam az kam aik device register karein.');
+      return;
+    }
+    if (_syncServer != null) {
+      setState(() => error = 'Sync host pehle se chal raha hai: $_hostAddress');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      final device = devices.first;
+      final random = Random.secure();
+      final token = List<int>.generate(32, (_) => random.nextInt(256))
+          .map((v) => v.toRadixString(16).padLeft(2, '0')).join();
+      final db = await ref.read(posDatabaseProvider.future);
+      final server = await SyncTransportServer.start(
+        branchId: branchId!,
+        deviceId: device['id']! as String,
+        token: token,
+        onEvents: (source, events) =>
+            SyncRepository(db).acceptTransportEvents(source, events),
+      );
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      final addresses = interfaces.expand((i) => i.addresses)
+          .where((a) => !a.isLoopback).map((a) => a.address).toList();
+      if (addresses.isEmpty) throw StateError('Wi-Fi/hotspot ka local IP nahi mila.');
+      _syncServer = server;
+      _hostAddress = 'http://${addresses.first}:${server.port}';
+      _hostToken = token;
+      _hostDeviceName = device['device_name'] as String;
+      if (mounted) setState(() => error = null);
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> stopSyncHost() async {
+    final server = _syncServer;
+    _syncServer = null;
+    if (server != null) await server.close();
+    if (mounted) setState(() {
+      _hostAddress = null;
+      _hostToken = null;
+      _hostDeviceName = null;
+    });
+  }
+
+  Future<void> sendPendingEvents() async {
+    if (branchId == null || devices.isEmpty) {
+      setState(() => error = 'Sync ke liye pehle device register karein.');
+      return;
+    }
+    final address = TextEditingController();
+    final token = TextEditingController();
+    String selectedDevice = devices.first['id']! as String;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Send pending sync events'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: selectedDevice,
+            decoration: const InputDecoration(labelText: 'Sending device'),
+            items: devices.map((d) => DropdownMenuItem(
+              value: d['id']! as String,
+              child: Text(d['device_name'] as String),
+            )).toList(),
+            onChanged: (v) { if (v != null) setDialog(() => selectedDevice = v); },
+          ),
+          TextField(controller: address, decoration: const InputDecoration(labelText: 'Receiver address (http://IP:8787)')),
+          TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'Pairing token')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send')),
+        ],
+      )),
+    );
+    if (ok == true) {
+      await run((repo) async {
+        final uri = Uri.tryParse(address.text.trim());
+        if (uri == null) throw const FormatException('Receiver address valid nahi.');
+        final accepted = await repo.pushPendingBatch(
+          branchId: branchId!,
+          deviceId: selectedDevice,
+          serverUri: uri,
+          pairingToken: token.text.trim(),
+        );
+        if (mounted) setState(() => error = 'Receiver ne ${accepted.length} event(s) accept kiye.');
+      });
+    }
+    address.dispose();
+    token.dispose();
+  }
+
+  @override
+  void dispose() {
+    _syncServer?.close();
+    super.dispose();
+  }
+
   Future<void> addBranch() async {
     final name=TextEditingController();final code=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Add branch'),content:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -84,7 +198,23 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       if(devices.isEmpty) const Card(child:ListTile(title:Text('No devices registered'),subtitle:Text('Add a POS, kitchen or customer display device.'))),
       ...devices.map((d)=>Card(child:ListTile(leading:const Icon(Icons.devices_other),title:Text(d['device_name'] as String),subtitle:Text((d['device_role'] as String).toUpperCase()+' • Last seen: '+(d['last_seen_at'] as String)),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='remove')run((r)=>r.removeDevice(branchId!,d['id'] as String));},itemBuilder:(_)=>const [PopupMenuItem(value:'remove',child:Text('Remove device'))])))),
       const SizedBox(height:12),
-      const Card(child:ListTile(leading:Icon(Icons.info_outline),title:Text('Sync transport status'),subtitle:Text('Device registry and conflict-safe event queue are initialized. Local Wi-Fi / hotspot data transport and automatic business-table replication are not yet enabled.'))),
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Local Wi-Fi / hotspot sync',style:Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height:8),
+        if (_syncServer == null)
+          FilledButton.icon(onPressed:busy?null:startSyncHost,icon:const Icon(Icons.wifi_tethering),label:const Text('Start receiving device'))
+        else ...[
+          Text('Host: $_hostDeviceName'),
+          SelectableText(_hostAddress ?? ''),
+          const SizedBox(height:4),
+          SelectableText('Pairing token: $_hostToken'),
+          TextButton.icon(onPressed:busy?null:stopSyncHost,icon:const Icon(Icons.stop),label:const Text('Stop host')),
+        ],
+        const Divider(),
+        OutlinedButton.icon(onPressed:busy?null:sendPendingEvents,icon:const Icon(Icons.sync),label:const Text('Send pending events')),
+        const SizedBox(height:6),
+        const Text('Note: is build mein received events inbox mein store hote hain; orders, bills, KOT aur inventory tables par automatic apply abhi implement nahi. Dono devices ko same branch ID aur same Wi-Fi/hotspot par hona zaroori hai.'),
+      ]))),
     ])),
   );
 }
