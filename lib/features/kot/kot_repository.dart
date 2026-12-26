@@ -34,8 +34,19 @@ class KotRepository {
   }
 
   Future<void> updateTicketStatus(String ticketId, String status) async {
-    const allowed = {'pending', 'preparing', 'ready', 'served', 'cancelled'};
-    if (!allowed.contains(status)) throw ArgumentError('Invalid KOT status.');
+    final currentRows = await database.raw.query(
+      'kot_tickets', columns: ['status'], where: 'id = ?', whereArgs: [ticketId], limit: 1);
+    if (currentRows.isEmpty) throw StateError('Kitchen ticket not found.');
+    final current = currentRows.first['status'] as String;
+    final next = switch (current) {
+      'pending' => 'preparing',
+      'preparing' => 'ready',
+      'ready' => 'served',
+      _ => '',
+    };
+    if (status != next) {
+      throw StateError('Kitchen staff sirf next order status par move kar sakta hai.');
+    }
     final now = DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
       await txn.update('kot_tickets', {'status': status},
