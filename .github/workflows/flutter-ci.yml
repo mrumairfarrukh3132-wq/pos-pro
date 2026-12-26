@@ -60,6 +60,7 @@ jobs:
           for gradle_file in cache.glob('*/android/build.gradle*'):
               source = gradle_file.read_text()
               updated = re.sub(r'(?m)^(\s*compileSdk\s*=\s*)\d+', r'\g<1>36', source)
+              updated = re.sub(r'(?m)^(\s*compileSdk\s+)\d+', r'\g<1>36', updated)
               updated = re.sub(r'(?m)^(\s*compileSdkVersion\s+)\d+', r'\g<1>36', updated)
               if updated != source:
                   gradle_file.write_text(updated)
