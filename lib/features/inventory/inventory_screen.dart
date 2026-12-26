@@ -134,21 +134,21 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   }
 
   Future<void> adjustStock(Map<String, Object?> item) async {
-    final q = TextEditingController(); final reason = TextEditingController(); String type = 'adjustment';
+    final q = TextEditingController(); final reason = TextEditingController(); String type = 'add';
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
       title: Text('Adjust ' + (item['name'] as String)),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         Text('Current: ' + qty(item['current_stock_milli']) + ' ' + (item['unit'] as String)),
-        DropdownButtonFormField<String>(value: type, items: const [DropdownMenuItem(value: 'adjustment', child: Text('Stock adjustment (+/-)')), DropdownMenuItem(value: 'wastage', child: Text('Wastage / spoilage'))],
-          onChanged: (v) => setD(() => type = v ?? 'adjustment')),
-        TextField(controller: q, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Quantity (negative to deduct)')),
+        DropdownButtonFormField<String>(value: type, items: const [DropdownMenuItem(value: 'add', child: Text('Add stock')), DropdownMenuItem(value: 'remove', child: Text('Remove stock')), DropdownMenuItem(value: 'wastage', child: Text('Wastage / spoilage'))],
+          onChanged: (v) => setD(() => type = v ?? 'add')),
+        TextField(controller: q, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Quantity to add / remove')),
         TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason')),
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save'))],
     )));
     if (ok == true) await run(() async {
-      var n = milli(q.text); if (type == 'wastage' || q.text.trim().startsWith('-')) n = -n;
-      await repo!.adjustStock(ingredientId: item['id'] as String, quantityMilli: n, movementType: type, reason: reason.text);
+      var n = milli(q.text); if (type == 'remove' || type == 'wastage') n = -n;
+      await repo!.adjustStock(ingredientId: item['id'] as String, quantityMilli: n, movementType: type == 'wastage' ? 'wastage' : 'adjustment', reason: reason.text);
     });
     q.dispose(); reason.dispose();
   }
