@@ -84,6 +84,16 @@ class TablesRepository {
       final storedY = (r['y'] as num?)?.toDouble() ?? 0;
       // Give legacy tables a usable non-overlapping starting arrangement.
       final useDefault = storedX == 0 && storedY == 0;
+      final x = useDefault ? 24 + (i % 5) * 180.0 : storedX;
+      final y = useDefault ? 24 + (i ~/ 5) * 120.0 : storedY;
+      if (useDefault) {
+        await db.update(
+          'dining_tables',
+          {'x': x, 'y': y},
+          where: 'id = ?',
+          whereArgs: [r['id']],
+        );
+      }
       tables.add(DiningTable(
         id: r['id']! as String,
         hallId: r['hall_id']! as String,
@@ -91,8 +101,8 @@ class TablesRepository {
         capacity: r['capacity']! as int,
         shape: r['shape']! as String,
         status: r['status']! as String,
-        x: useDefault ? 24 + (i % 5) * 180.0 : storedX,
-        y: useDefault ? 24 + (i ~/ 5) * 120.0 : storedY,
+        x: x,
+        y: y,
         width: (r['width'] as num?)?.toDouble() ?? 140,
         height: (r['height'] as num?)?.toDouble() ?? 90,
         rotation: (r['rotation'] as num?)?.toDouble() ?? 0,
@@ -187,8 +197,6 @@ class TablesRepository {
     for (final row in rows) {
       final otherX = (row['x'] as num).toDouble();
       final otherY = (row['y'] as num).toDouble();
-      // Ignore untouched legacy defaults until their first explicit placement.
-      if (otherX == 0 && otherY == 0) continue;
       if (TableLayoutGeometry.overlaps(
         x: x, y: y, width: width, height: height,
         otherX: otherX, otherY: otherY,
