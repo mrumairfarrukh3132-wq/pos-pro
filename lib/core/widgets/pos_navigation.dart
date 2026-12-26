@@ -27,7 +27,7 @@ class PosNavigationDrawer extends StatelessWidget {
 
   static const _groups = <_PosNavGroup>[
     _PosNavGroup('OVERVIEW', [
-      _PosNavItem('Home', Icons.space_dashboard_rounded, '/'),
+      _PosNavItem('Home', Icons.space_dashboard_rounded, '/dashboard'),
       _PosNavItem('My account & PIN', Icons.person_outline_rounded, '/account'),
     ]),
     _PosNavGroup('SALES & SERVICE', [
@@ -184,7 +184,7 @@ class PosNavigationDrawer extends StatelessWidget {
 class PosBottomNavigationBar extends StatelessWidget {
   const PosBottomNavigationBar({super.key});
 
-  static const _routes = ['/', '/billing', '/kot', '/tables'];
+  static const _routes = ['/dashboard', '/billing', '/kot', '/tables'];
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String>(
@@ -235,7 +235,7 @@ class PosBottomNavigationBar extends StatelessWidget {
 
 class PosQuickSearch {
   static const _items = <_PosNavItem>[
-    _PosNavItem('Home dashboard', Icons.home_rounded, '/'),
+    _PosNavItem('Home dashboard', Icons.home_rounded, '/dashboard'),
     _PosNavItem('New order / billing', Icons.add_shopping_cart_rounded, '/billing'),
     _PosNavItem('Kitchen orders / KOT', Icons.soup_kitchen_rounded, '/kot'),
     _PosNavItem('Tables and halls', Icons.table_restaurant_rounded, '/tables'),
