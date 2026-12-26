@@ -10,13 +10,19 @@ class QrOrderingService {
   QrOrderingService(this.database);
   final PosDatabase database;
   static const _uuid = Uuid();
+  static HttpServer? _sharedServer;
+  static String? _sharedBaseUrl;
+  String? get baseUrl => _baseUrl ?? _sharedBaseUrl;
   HttpServer? _server;
   String? _baseUrl;
-  String? get baseUrl => _baseUrl;
-  bool get isRunning => _server != null;
+  bool get isRunning => _sharedServer != null;
 
   Future<String> start() async {
-    if (_server != null && _baseUrl != null) return _baseUrl!;
+    if (_sharedServer != null && _sharedBaseUrl != null) {
+      _server = _sharedServer;
+      _baseUrl = _sharedBaseUrl;
+      return _sharedBaseUrl!;
+    }
     final interfaces = await NetworkInterface.list(
       type: InternetAddressType.IPv4,
       includeLoopback: false,
@@ -30,14 +36,18 @@ class QrOrderingService {
       throw StateError('Phone ka Wi-Fi/Hotspot IP nahi mila. Wi-Fi ya hotspot on karein.');
     }
     final address = addresses.first.address;
-    _server = await HttpServer.bind(InternetAddress.anyIPv4, 8787, shared: true);
-    _baseUrl = 'http://$address:8787';
-    _server!.listen(_handle, onError: (_) {});
-    return _baseUrl!;
+    _sharedServer = await HttpServer.bind(InternetAddress.anyIPv4, 8787, shared: true);
+    _sharedBaseUrl = 'http://$address:8787';
+    _server = _sharedServer;
+    _baseUrl = _sharedBaseUrl;
+    _sharedServer!.listen(_handle, onError: (_) {});
+    return _sharedBaseUrl!;
   }
 
   Future<void> stop() async {
-    await _server?.close(force: true);
+    await _sharedServer?.close(force: true);
+    _sharedServer = null;
+    _sharedBaseUrl = null;
     _server = null;
     _baseUrl = null;
   }
