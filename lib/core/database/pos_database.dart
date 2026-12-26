@@ -7,6 +7,8 @@ class PosDatabase {
 
   final Database _db;
   Database get raw => _db;
+  String get path => _db.path;
+  bool _closed = false;
 
   static const int schemaVersion = 4;
   static Future<PosDatabase>? _instance;
@@ -57,6 +59,8 @@ class PosDatabase {
   }
 
   Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
     await _db.close();
     _instance = null;
   }

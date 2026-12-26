@@ -16,12 +16,14 @@ import 'features/customers/customer_screen.dart';
 import 'features/security/security_screen.dart';
 import 'features/security/permission_gate.dart';
 import 'features/sync/sync_screen.dart';
+import 'features/backup/backup_screen.dart';
 class PosProApp extends StatelessWidget {
  const PosProApp({super.key});
  @override Widget build(BuildContext context) {
   final router=GoRouter(routes:[
    GoRoute(path:'/',builder:(context,state)=>const DashboardScreen()),
    GoRoute(path:'/sync',builder:(context,state)=>const SyncScreen()),
+   GoRoute(path:'/backup',builder:(context,state)=>const PermissionGate(permission:'settings.manage',child:BackupScreen())),
    GoRoute(path:'/settings',builder:(context,state)=>const PermissionGate(permission:'settings.manage',child:RestaurantSettingsScreen())),
    GoRoute(path:'/menu',builder:(context,state)=>const PermissionGate(permission:'menu.manage',child:MenuScreen())),
    GoRoute(path:'/tables',builder:(context,state)=>const PermissionGate(permission:'tables.manage',child:TablesScreen())),

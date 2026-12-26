@@ -109,6 +109,7 @@ class DashboardScreen extends StatelessWidget {
                   _ActionCard(icon: Icons.admin_panel_settings_rounded, title: 'Team & security', subtitle: 'Roles & permissions', onTap: () => context.go('/security')),
                   _ActionCard(icon: Icons.account_tree_rounded, title: 'Branches & sync', subtitle: 'Devices & branches', onTap: () => context.go('/sync')),
                   _ActionCard(icon: Icons.tune_rounded, title: 'Settings', subtitle: 'Restaurant profile', onTap: () => context.go('/settings')),
+                  _ActionCard(icon: Icons.backup_outlined, title: 'Backup & restore', subtitle: 'Protect local data', onTap: () => context.go('/backup')),
                   _ActionCard(icon: Icons.soup_kitchen_outlined, title: 'Kitchen stations', subtitle: 'Departments', onTap: () => context.go('/kitchen-departments')),
                 ],
               ),
