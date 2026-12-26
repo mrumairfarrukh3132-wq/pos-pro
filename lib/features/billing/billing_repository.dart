@@ -459,6 +459,7 @@ class BillingRepository {
       }
       final paidNow = alreadyPaid + paymentTotal;
       final status = paidNow >= total ? 'paid' : 'partial';
+      await txn.update('orders', {'updated_at': now}, where: 'id=?', whereArgs: [orderId]);
       await txn.update('bills', {'status': status, 'posted_at': now},
         where: 'id=?', whereArgs: [billId]);
       if (status == 'paid') {
@@ -486,6 +487,7 @@ class BillingRepository {
           'payments': await txn.query('payments', where: 'bill_id=?', whereArgs: [billId]),
           if (order['table_id'] != null) 'dining_tables': await txn.query('dining_tables', where: 'id=?', whereArgs: [order['table_id']]),
           'stock_movements': await txn.query('stock_movements', where: "reference_type='bill' AND reference_id=?", whereArgs: [billId]),
+          'ingredients': await txn.rawQuery('SELECT i.* FROM ingredients i JOIN stock_movements sm ON sm.ingredient_id=i.id WHERE sm.reference_type=? AND sm.reference_id=?', ['bill', billId]),
         });
       return CheckoutResult(
         billId: billId, orderId: orderId, billNo: billNo, totalMinor: total,
