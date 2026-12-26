@@ -183,13 +183,30 @@ class InventoryRepository {
           whereArgs: [categoryId, branchId], limit: 1);
         if (categories.isEmpty) throw StateError('Expense category is not in this branch.');
       }
-      if (shiftId != null) {
-        final shifts = await txn.query('shifts', where: "id = ? AND status = 'open'", whereArgs: [shiftId], limit: 1);
+      String? effectiveShiftId = shiftId;
+      if (effectiveShiftId != null) {
+        final shifts = await txn.query('shifts', where: "id = ? AND status = 'open'", whereArgs: [effectiveShiftId], limit: 1);
         if (shifts.isEmpty) throw StateError('Selected shift is not open.');
+      } else if (paymentMethod.trim().toLowerCase() == 'cash') {
+        final openShifts = await txn.rawQuery("""
+          SELECT s.id FROM shifts s JOIN cash_drawers d ON d.id = s.drawer_id
+          WHERE d.branch_id = ? AND d.is_active = 1 AND s.status = 'open'
+          ORDER BY s.opened_at DESC LIMIT 1
+        """, [branchId]);
+        if (openShifts.isNotEmpty) effectiveShiftId = openShifts.first['id'] as String;
       }
-      await txn.insert('expenses', {'id': _uuid.v4(), 'branch_id': branchId, 'shift_id': shiftId,
+      final expenseId = _uuid.v4();
+      final now = DateTime.now().toUtc().toIso8601String();
+      await txn.insert('expenses', {'id': expenseId, 'branch_id': branchId, 'shift_id': effectiveShiftId,
         'category_id': categoryId, 'amount_minor': amountMinor, 'payment_method': paymentMethod.trim(),
-        'description': description.trim(), 'created_at': DateTime.now().toUtc().toIso8601String()});
+        'description': description.trim(), 'created_at': now});
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': null,
+        'action': 'expense_recorded', 'entity_type': 'expense', 'entity_id': expenseId,
+        'reason': description.trim(),
+        'details_json': '{"amount_minor":$amountMinor,"payment_method":"$paymentMethod"}',
+        'created_at': now,
+      });
     });
   }
 }
