@@ -5,6 +5,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/widgets/pos_navigation.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'billing_repository.dart';
+import '../security/session_store.dart';
 
 class OpenOrdersScreen extends ConsumerStatefulWidget {
   const OpenOrdersScreen({super.key});
@@ -37,12 +38,13 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         whereArgs: [profile.branchId],
         limit: 1,
       );
+      final userId = await PosSessionStore.userId();
       String? shiftId;
-      if (drawer.isNotEmpty) {
+      if (drawer.isNotEmpty && userId != null) {
         final shifts = await db.raw.query(
           'shifts',
-          where: "drawer_id=? AND status='open'",
-          whereArgs: [drawer.first['id']],
+          where: "drawer_id=? AND cashier_id=? AND status='open'",
+          whereArgs: [drawer.first['id'], userId],
           orderBy: 'opened_at DESC',
           limit: 1,
         );
@@ -90,6 +92,8 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
       );
       return;
     }
+    final userId = await PosSessionStore.userId();
+    if (userId == null) return;
     final total = (order['total_minor'] as num).toInt();
     final paid = (order['paid_minor'] as num).toInt();
     final remaining = total - paid;
@@ -150,6 +154,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         branchId: _branchId!,
         orderId: order['id'] as String,
         shiftId: _shiftId!,
+        userId: userId,
         payments: [(method: method, amountMinor: (parsed * 100).round())],
       );
       await _load();
