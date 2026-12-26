@@ -281,7 +281,14 @@ class BillingRepository {
         }
       }
       if (tableId != null) {
-        await txn.update('dining_tables', {'status': 'occupied'},
+        var tableStatus = 'occupied';
+        if (status == 'paid') {
+          final otherOpenOrders = await txn.query('orders',
+            where: "table_id = ? AND id != ? AND status = 'open'",
+            whereArgs: [tableId, orderId], limit: 1);
+          tableStatus = otherOpenOrders.isEmpty ? 'free' : 'occupied';
+        }
+        await txn.update('dining_tables', {'status': tableStatus},
           where: 'id = ?', whereArgs: [tableId]);
       }
       final orderItems = await txn.query('order_items', where: 'order_id = ?', whereArgs: [orderId]);
