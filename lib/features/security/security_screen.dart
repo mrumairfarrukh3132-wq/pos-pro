@@ -1,0 +1,92 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/database/database_provider.dart';
+import '../settings/restaurant_profile_provider.dart';
+import 'security_repository.dart';
+
+class SecurityScreen extends ConsumerStatefulWidget {
+ const SecurityScreen({super.key});
+ @override ConsumerState<SecurityScreen> createState()=>_SecurityScreenState();
+}
+class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTickerProviderStateMixin {
+ late final TabController tabs;
+ SecurityRepository? repo;String? branchId,error;bool ready=false,busy=false;
+ List<Map<String,Object?>> staff=[],roles=[],logs=[];
+ @override void initState(){super.initState();tabs=TabController(length:3,vsync:this);tabs.addListener(()=>setState((){}));load();}
+ @override void dispose(){tabs.dispose();super.dispose();}
+ Future<void> load() async {
+  try{final profile=await ref.read(restaurantProfileProvider.future);final db=await ref.read(posDatabaseProvider.future);
+   final r=SecurityRepository(db);await r.ensureDefaults(profile.branchId);
+   final u=await r.users(profile.branchId),ro=await r.roles(),a=await r.audit(profile.branchId);
+   if(!mounted)return;setState((){repo=r;branchId=profile.branchId;staff=u;roles=ro;logs=a;ready=true;error=null;});
+  }catch(e){if(mounted)setState(()=>error=e.toString());}
+ }
+ Future<void> refresh() async{setState(()=>ready=false);await load();}
+ Future<void> run(Future<void> Function() action) async{
+  setState(()=>busy=true);try{await action();await refresh();}
+  catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Future<void> addStaff() async{
+  final name=TextEditingController(),pin=TextEditingController();String? roleId=roles.isEmpty?null:roles.first['id'] as String;
+  final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,ss)=>AlertDialog(
+   title:const Text('Add staff'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+    TextField(controller:name,decoration:const InputDecoration(labelText:'Staff name')),
+    TextField(controller:pin,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'4–6 digit PIN')),
+    DropdownButtonFormField<String>(value:roleId,decoration:const InputDecoration(labelText:'Role'),
+     items:roles.map((r)=>DropdownMenuItem(value:r['id'] as String,child:Text(r['name'] as String))).toList(),onChanged:(v)=>ss(()=>roleId=v)),
+   ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Create'))])));
+  if(ok==true&&roleId!=null)await run(()=>repo!.addUser(branchId!,name.text,pin.text,roleId!));name.dispose();pin.dispose();
+ }
+ Future<void> resetPin(Map<String,Object?> user) async{
+  final pin=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+   title:Text('Reset PIN: '+(user['display_name'] as String)),content:TextField(controller:pin,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'New 4–6 digit PIN')),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))]));
+  if(ok==true)await run(()=>repo!.resetPin(branchId!,user['id'] as String,pin.text));pin.dispose();
+ }
+ Future<void> addRole() async{
+  final name=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+   title:const Text('Create role'),content:TextField(controller:name,decoration:const InputDecoration(labelText:'Role name')),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Create'))]));
+  if(ok==true)await run(()=>repo!.createRole(name.text));name.dispose();
+ }
+ Future<void> editRole(Map<String,Object?> role) async{
+  final items=await repo!.rolePermissions(role['id'] as String);if(!mounted)return;
+  await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(ctx)=>StatefulBuilder(builder:(ctx,ss)=>SafeArea(child:Padding(
+   padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,children:[
+    Text((role['name'] as String)+' permissions',style:Theme.of(ctx).textTheme.titleLarge),
+    Flexible(child:ListView(shrinkWrap:true,children:items.map((p)=>SwitchListTile(
+     title:Text(p['description'] as String???p['code'] as String),subtitle:Text(p['code'] as String),value:(p['enabled'] as int)==1,
+     onChanged:busy?null:(v)async{try{await repo!.setPermission(role['id'] as String,p['id'] as String,v);ss(()=>p['enabled']=v?1:0);}
+      catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+    )).toList())),
+    Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Done')))
+   ])))));
+  await refresh();
+ }
+ @override Widget build(BuildContext context)=>Scaffold(
+  appBar:AppBar(title:const Text('Users, roles & security'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))],
+   bottom:TabBar(controller:tabs,tabs:const[Tab(text:'Staff'),Tab(text:'Roles'),Tab(text:'Audit')])),
+  floatingActionButton:!ready?null:tabs.index==0?FloatingActionButton.extended(onPressed:busy?null:addStaff,icon:const Icon(Icons.person_add),label:const Text('Add staff')):
+   tabs.index==1?FloatingActionButton.extended(onPressed:busy?null:addRole,icon:const Icon(Icons.add),label:const Text('Add role')):null,
+  body:!ready?Center(child:error==null?const CircularProgressIndicator():Text(error!)):TabBarView(controller:tabs,children:[
+   RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
+    const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('PIN security'),subtitle:Text('Staff PINs are stored as salted cryptographic hashes, not plain text.'))),
+    if(staff.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('No staff accounts yet. Add staff to get started.')),
+    ...staff.map((u)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(u['display_name'] as String),
+     subtitle:Text((u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
+     trailing:PopupMenuButton<String>(onSelected:(v){if(v=='pin')resetPin(u);if(v=='toggle')run(()=>repo!.active(branchId!,u['id'] as String,(u['is_active'] as int)!=1));},
+      itemBuilder:(_)=>[const PopupMenuItem(value:'pin',child:Text('Reset PIN')),PopupMenuItem(value:'toggle',child:Text((u['is_active'] as int)==1?'Deactivate':'Activate'))])))),
+   ])),
+   RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
+    const Card(child:ListTile(leading:Icon(Icons.admin_panel_settings),title:Text('Role-based permissions'),subtitle:Text('Select a role to control allowed actions. Owner permissions are protected.'))),
+    ...roles.map((r)=>Card(child:ListTile(title:Text(r['name'] as String),subtitle:Text((r['user_count']??0).toString()+' assigned staff'),trailing:const Icon(Icons.tune),onTap:()=>editRole(r)))),
+   ])),
+   RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
+    const Card(child:ListTile(leading:Icon(Icons.history),title:Text('Recent activity'),subtitle:Text('Latest 100 security audit records.'))),
+    ...logs.map((a)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text((a['action'] as String).replaceAll('_',' ')),
+     subtitle:Text((a['actor_name']??'System').toString()+' • '+(a['created_at'] as String)+'\n'+(a['reason']??a['entity_type']).toString()),isThreeLine:true))),
+   ])),
+  ]),
+ );
+}
