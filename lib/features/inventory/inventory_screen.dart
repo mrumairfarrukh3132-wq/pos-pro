@@ -228,24 +228,42 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   }
 
   Future<void> receivePurchase() async {
-    final ingredients = rows('ingredients'); if (ingredients.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add ingredients first.'))); return; }
-    String ingredientId = ingredients.first['id'] as String;
+    final ingredients = rows('ingredients');
+    if (ingredients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add ingredients first.')));
+      return;
+    }
     String? supplier = rows('suppliers').isEmpty ? null : rows('suppliers').first['id'] as String;
-    final q = TextEditingController(text: '1'); final cost = TextEditingController(text: '0');
+    final lines = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
-      title: const Text('Receive purchase'), content: Column(mainAxisSize: MainAxisSize.min, children: [
+      title: const Text('Receive purchase'),
+      content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
         DropdownButtonFormField<String>(value: supplier, decoration: const InputDecoration(labelText: 'Supplier'),
-          items: [const DropdownMenuItem<String>(value: null, child: Text('Walk-in supplier')), ...rows('suppliers').map((s) => DropdownMenuItem(value: s['id'] as String, child: Text(s['name'] as String)))],
+          items: [const DropdownMenuItem<String>(value: null, child: Text('Walk-in supplier')),
+            ...rows('suppliers').map((s) => DropdownMenuItem(value: s['id'] as String, child: Text(s['name'] as String)))],
           onChanged: (v) => setD(() => supplier = v)),
-        DropdownButtonFormField<String>(value: ingredientId, decoration: const InputDecoration(labelText: 'Ingredient'),
-          items: ingredients.map((m) => DropdownMenuItem(value: m['id'] as String, child: Text(m['name'] as String))).toList(), onChanged: (v) => setD(() => ingredientId = v ?? ingredientId)),
-        TextField(controller: q, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Quantity')),
-        TextField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Unit cost Rs')),
-      ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Receive stock'))],
+        const SizedBox(height: 12),
+        TextField(controller: lines, minLines: 3, maxLines: 6,
+          decoration: const InputDecoration(labelText: 'Purchase lines', hintText: 'Chicken=2=850\nRice=5=280',
+            helperText: 'Format: exact ingredient name=quantity=unit cost Rs')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Receive stock'))],
     )));
-    if (ok == true) await run(() => repo!.receivePurchase(branchId: branch!, supplierId: supplier,
-      lines: [(ingredientId: ingredientId, quantityMilli: milli(q.text), unitCostMinor: minor(cost.text))]));
-    q.dispose(); cost.dispose();
+    if (ok == true) await run(() async {
+      final parsed = <({String ingredientId, int quantityMilli, int unitCostMinor})>[];
+      for (final line in lines.text.split('\\n')) {
+        if (line.trim().isEmpty) continue;
+        final parts = line.split('=');
+        if (parts.length != 3) throw const FormatException('Use Ingredient=Quantity=UnitCost on each line.');
+        final name = parts[0].trim().toLowerCase();
+        final match = ingredients.where((i) => (i['name'] as String).trim().toLowerCase() == name);
+        if (match.isEmpty) throw FormatException('Ingredient not found: ' + parts[0].trim());
+        parsed.add((ingredientId: match.first['id'] as String, quantityMilli: milli(parts[1]), unitCostMinor: minor(parts[2])));
+      }
+      await repo!.receivePurchase(branchId: branch!, supplierId: supplier, lines: parsed);
+    });
+    lines.dispose();
   }
+
 }
