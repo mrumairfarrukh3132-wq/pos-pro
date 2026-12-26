@@ -187,51 +187,36 @@ class SecurityRepository {
 
   Future<void> changeActiveUserPin(
     String branchId,
+    String userId,
     String currentPin,
     String newPin,
   ) async {
     bool valid(String pin) =>
-        pin.length >= 4 &&
-        pin.length <= 6 &&
+        pin.length >= 4 && pin.length <= 6 &&
         pin.codeUnits.every((value) => value >= 48 && value <= 57);
-    if (!valid(newPin)) {
-      throw ArgumentError('New PIN 4 se 6 digits ka hona chahiye.');
-    }
-
+    if (!valid(newPin)) throw ArgumentError('New PIN 4 se 6 digits ka hona chahiye.');
     final now = DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
-      final rows = await txn.rawQuery("""
-        SELECT u.id, u.display_name, u.pin_hash
-        FROM shifts s
-        JOIN cash_drawers d ON d.id = s.drawer_id
-        JOIN users u ON u.id = s.cashier_id
-        WHERE d.branch_id = ? AND s.status = 'open'
-          AND d.is_active = 1 AND u.is_active = 1
-        ORDER BY s.opened_at DESC
-        LIMIT 1
-      """, [branchId]);
-      if (rows.isEmpty) {
-        throw StateError('Pehle apne cashier account se shift open karein.');
-      }
-      final user = rows.first;
-      final stored = user['pin_hash'] as String? ?? '';
-      if (!PinHasher.verify(currentPin, stored)) {
-        throw StateError('Current PIN ghalat hai.');
-      }
+      final rows = await txn.query(
+        'users',
+        columns: ['id', 'display_name', 'pin_hash'],
+        where: 'id = ? AND branch_id = ? AND is_active = 1',
+        whereArgs: [userId, branchId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('Logged-in staff account active nahi hai.');
+      final stored = rows.first['pin_hash'] as String? ?? '';
+      if (!PinHasher.verify(currentPin, stored)) throw StateError('Current PIN ghalat hai.');
       await txn.update(
         'users',
         {'pin_hash': _hash(newPin)},
         where: 'id = ? AND branch_id = ? AND is_active = 1',
-        whereArgs: [user['id'], branchId],
+        whereArgs: [userId, branchId],
       );
       await txn.insert('audit_logs', {
-        'id': _uuid.v4(),
-        'branch_id': branchId,
-        'actor_id': user['id'],
-        'action': 'own_pin_changed',
-        'entity_type': 'user',
-        'entity_id': user['id'],
-        'reason': 'Active signed-in staff member changed own PIN',
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': userId,
+        'action': 'own_pin_changed', 'entity_type': 'user', 'entity_id': userId,
+        'reason': 'Authenticated user changed own PIN',
         'created_at': now,
       });
     });
