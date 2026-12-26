@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
+import 'sync_transport.dart';
 
 class SyncRepository {
   SyncRepository(this.database);
@@ -103,6 +104,57 @@ class SyncRepository {
         accepted.add(eventUuid);
       }
     });
+    return accepted;
+  }
+
+  Future<List<String>> pushPendingBatch({
+    required String branchId,
+    required String deviceId,
+    required Uri serverUri,
+    required String pairingToken,
+    int limit = 100,
+  }) async {
+    final deviceRows = await database.raw.query(
+      'devices',
+      where: 'id = ? AND branch_id = ?',
+      whereArgs: [deviceId, branchId],
+      limit: 1,
+    );
+    if (deviceRows.isEmpty) {
+      throw StateError('Selected device is not registered in this branch.');
+    }
+
+    final rows = await pending(deviceId, limit: limit);
+    if (rows.isEmpty) return const <String>[];
+
+    final events = rows.map((row) => <String, Object?>{
+      'eventUuid': row['event_uuid'],
+      'aggregateType': row['aggregate_type'],
+      'aggregateId': row['aggregate_id'],
+      'payloadJson': row['payload_json'],
+      'createdAt': row['created_at'],
+    }).toList(growable: false);
+
+    final accepted = await const SyncTransportClient().push(
+      serverUri: serverUri,
+      token: pairingToken,
+      branchId: branchId,
+      deviceId: deviceId,
+      events: events,
+    );
+    final sentIds = rows.map((row) => row['event_uuid']! as String).toSet();
+    if (accepted.any((id) => !sentIds.contains(id))) {
+      throw const FormatException('Sync server ne unknown event IDs accept kiye.');
+    }
+    await markSynced(accepted);
+    if (accepted.isNotEmpty) {
+      await database.raw.update(
+        'devices',
+        {'last_seen_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ? AND branch_id = ?',
+        whereArgs: [deviceId, branchId],
+      );
+    }
     return accepted;
   }
 
