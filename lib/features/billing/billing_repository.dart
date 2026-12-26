@@ -59,7 +59,7 @@ class BillingRepository {
       final billNo = billRows.first['next_no']! as int;
       await txn.insert('orders', {
         'id': orderId, 'branch_id': branchId, 'order_no': orderNo,
-        'order_type': orderType, 'table_id': tableId, 'status': 'open',
+        'order_type': orderType, 'table_id': tableId, 'customer_id': customerId, 'status': 'open',
         'opened_at': now, 'updated_at': now,
       });
       final status = paymentMinor == 0 ? 'unpaid' : paymentMinor == total ? 'paid' : 'partial';
