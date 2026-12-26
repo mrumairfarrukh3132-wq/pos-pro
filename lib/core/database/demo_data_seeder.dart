@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
+import '../../features/security/security_repository.dart';
 
 /// Inserts clearly-labelled sample records only into a genuinely empty branch.
 /// Existing restaurant data is never overwritten or mixed with demo records.
@@ -55,6 +56,9 @@ class DemoDataSeeder {
       final expenseCategoryId = ids[62];
       final expenseId = ids[63];
       final purchaseId = ids[64];
+      final demoWaiterUserId = ids[65];
+      final demoKitchenUserId = ids[66];
+      final demoCashierUserId = ids[67];
 
       const categoryNames = ['Sajji & BBQ', 'Karahi', 'Fast Food', 'Rice & Biryani', 'Drinks'];
       for (var i = 0; i < categoryNames.length; i++) {
@@ -123,9 +127,25 @@ class DemoDataSeeder {
         });
       }
 
+      final roleRows = await txn.query('roles', where: 'name IN (?, ?, ?)',
+        whereArgs: ['Order Taker', 'Kitchen', 'Cashier']);
+      String roleId(String name) => roleRows.firstWhere((row) => row['name'] == name)['id'] as String;
+      final demoUsers = [
+        (id: demoWaiterUserId, name: 'DEMO • Ali (Waiter)', pin: '1111', role: roleId('Order Taker')),
+        (id: demoKitchenUserId, name: 'DEMO • Kitchen Staff', pin: '2222', role: roleId('Kitchen')),
+        (id: demoCashierUserId, name: 'DEMO • Sara (Cashier)', pin: '3333', role: roleId('Cashier')),
+      ];
+      for (final user in demoUsers) {
+        await txn.insert('users', {
+          'id': user.id, 'branch_id': branchId, 'display_name': user.name,
+          'pin_hash': PinHasher.hash(user.pin), 'is_active': 1, 'created_at': now,
+        });
+        await txn.insert('user_roles', {'user_id': user.id, 'role_id': user.role});
+      }
       for (var i = 0; i < takerIds.length; i++) {
         await txn.insert('order_takers', {
           'id': takerIds[i], 'branch_id': branchId,
+          'user_id': i == 0 ? demoWaiterUserId : null,
           'display_name': ['DEMO • Ali (Waiter)', 'DEMO • Sara (Cashier)', 'DEMO • Bilal (Order Taker)'][i],
           'is_active': 1,
         });
