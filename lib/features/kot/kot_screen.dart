@@ -42,7 +42,7 @@ class _KotScreenState extends ConsumerState<KotScreen> {
     return Scaffold(
       drawer: const PosNavigationDrawer(),
       bottomNavigationBar: const PosBottomNavigationBar(),
-      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Kitchen Orders (KOT)'),actions:[IconButton(tooltip:'Logout',onPressed:() async {await PosSessionStore.signOut();if(context.mounted)GoRouter.of(context).go('/login');},icon:const Icon(Icons.logout_rounded))]),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Kitchen Orders (KOT)'),actions:[IconButton(tooltip:'My PIN',onPressed:()=>GoRouter.of(context).push('/account'),icon:const Icon(Icons.person_outline_rounded)),IconButton(tooltip:'Logout',onPressed:() async {await PosSessionStore.signOut();if(context.mounted)GoRouter.of(context).go('/login');},icon:const Icon(Icons.logout_rounded))]),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Database error: $error')),
