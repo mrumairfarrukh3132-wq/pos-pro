@@ -24,6 +24,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
   String? _userId;
   bool _loading = true;
   bool _sending = false;
+  String? _error;
   final List<CartLine> _cart = [];
 
   @override
@@ -58,9 +59,10 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
         _userId = userId;
         _repository = OrderEntryRepository(db);
         _loading = false;
+        _error = null;
       });
     } catch (error) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() { _loading = false; _error = error.toString(); });
     }
   }
 
@@ -129,7 +131,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
     if (_loading || _menu == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Order taker')),
-        body: const Center(child: CircularProgressIndicator()),
+        body: Center(child: _loading ? const CircularProgressIndicator() : Text(_error ?? 'Order menu load nahi hua.')),
       );
     }
     final menu = _menu!;
