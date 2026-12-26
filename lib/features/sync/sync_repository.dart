@@ -210,6 +210,15 @@ class SyncRepository {
       prepared[entry.key] = rows;
     }
 
+    // Every row must resolve to the same branch through its parent chain.
+    for (final entry in prepared.entries) {
+      for (final row in entry.value) {
+        if (!await _belongsToBranch(txn, entry.key, row, branchId, prepared)) {
+          throw StateError('Sync row branch ownership could not be verified: ${entry.key}.');
+        }
+      }
+    }
+
     // Preflight all rows before writing anything: conflicts never partially apply a batch.
     for (final entry in prepared.entries) {
       for (final row in entry.value) {
@@ -233,6 +242,71 @@ class SyncRepository {
       }
     }
     return null;
+  }
+
+  Future<bool> _belongsToBranch(
+    Transaction txn,
+    String table,
+    Map<String, Object?> row,
+    String branchId,
+    Map<String, List<Map<String, Object?>>> prepared,
+  ) async {
+    if (row['branch_id'] != null) return row['branch_id'] == branchId;
+
+    Future<Map<String, Object?>?> find(String parentTable, Object? id) async {
+      if (id is! String || id.isEmpty) return null;
+      for (final candidate in prepared[parentTable] ?? const <Map<String, Object?>>[]) {
+        if (candidate['id'] == id) return candidate;
+      }
+      final rows = await txn.query(parentTable, where: 'id = ?', whereArgs: [id], limit: 1);
+      return rows.isEmpty ? null : rows.first;
+    }
+
+    switch (table) {
+      case 'dining_tables':
+        final hall = await find('halls', row['hall_id']);
+        return hall?['branch_id'] == branchId;
+      case 'order_items':
+        final order = await find('orders', row['order_id']);
+        return order?['branch_id'] == branchId;
+      case 'order_item_modifiers':
+        final item = await find('order_items', row['order_item_id']);
+        if (item == null) return false;
+        final order = await find('orders', item['order_id']);
+        return order?['branch_id'] == branchId;
+      case 'bill_items':
+      case 'bill_adjustments':
+      case 'payments':
+        final bill = await find('bills', row['bill_id']);
+        return bill?['branch_id'] == branchId;
+      case 'kot_tickets':
+        final order = await find('orders', row['order_id']);
+        return order?['branch_id'] == branchId;
+      case 'kot_items':
+        final ticket = await find('kot_tickets', row['kot_ticket_id']);
+        if (ticket == null) return false;
+        final order = await find('orders', ticket['order_id']);
+        return order?['branch_id'] == branchId;
+      case 'stock_movements':
+        final ingredient = await find('ingredients', row['ingredient_id']);
+        return ingredient?['branch_id'] == branchId;
+      case 'purchase_lines':
+        final purchase = await find('purchase_orders', row['purchase_order_id']);
+        return purchase?['branch_id'] == branchId;
+      case 'recipes':
+        final item = await find('menu_items', row['menu_item_id']);
+        return item?['branch_id'] == branchId;
+      case 'recipe_lines':
+        final recipe = await find('recipes', row['recipe_id']);
+        if (recipe == null) return false;
+        final item = await find('menu_items', recipe['menu_item_id']);
+        return item?['branch_id'] == branchId;
+      case 'loyalty_transactions':
+        final customer = await find('customers', row['customer_id']);
+        return customer?['branch_id'] == branchId;
+      default:
+        return false;
+    }
   }
 
   bool _sameRow(Map<String, Object?> local, Map<String, Object?> remote) {

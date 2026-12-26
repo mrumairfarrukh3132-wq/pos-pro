@@ -13,13 +13,31 @@ class PinHasher {
     for (var i = 0; i < 12000; i++) {
       bytes = Uint8List.fromList(Hmac(sha256, key).convert(bytes).bytes);
     }
-    return '$salt:${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '$salt:$hex';
   }
 
   static bool verify(String pin, String stored) {
     final parts = stored.split(':');
     if (parts.length != 2 || parts[0].isEmpty ||
-        !RegExp(r'^[0-9a-f]{64}
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(parts[1])) {
+      return false;
+    }
+    var bytes = utf8.encode('${parts[0]}:$pin');
+    final key = utf8.encode(parts[0]);
+    for (var i = 0; i < 12000; i++) {
+      bytes = Uint8List.fromList(Hmac(sha256, key).convert(bytes).bytes);
+    }
+    final value = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    var diff = value.length ^ parts[1].length;
+    for (var i = 0; i < value.length; i++) {
+      diff |= value.codeUnitAt(i) ^ parts[1].codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+}
+
+class SecurityRepository {
   SecurityRepository(this.database);
   final PosDatabase database;
   static const _uuid=Uuid();

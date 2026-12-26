@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SyncOutbox {
   static const _uuid = Uuid();
@@ -17,38 +18,22 @@ class SyncOutbox {
         aggregateId.trim().isEmpty || tables.isEmpty) {
       throw ArgumentError('Sync snapshot identity/data missing hai.');
     }
-    final settings = await txn.query(
-      'app_settings',
-      columns: ['setting_value'],
-      where: 'branch_id = ? AND setting_key = ?',
-      whereArgs: [branchId, 'pos_pro_local_sync_device_id'],
-      limit: 1,
-    );
-    late final String deviceId;
-    if (settings.isNotEmpty) {
-      deviceId = settings.first['setting_value']! as String;
-      final device = await txn.query('devices', columns: ['id'], where: 'id = ? AND branch_id = ?', whereArgs: [deviceId, branchId], limit: 1);
-      if (device.isEmpty) {
-        await txn.insert('devices', {
-          'id': deviceId, 'branch_id': branchId, 'device_name': 'This device',
-          'device_role': 'pos', 'last_seen_at': DateTime.now().toUtc().toIso8601String(),
-        });
-      }
-    } else {
+    final preferences = await SharedPreferences.getInstance();
+    final preferenceKey = 'pos_pro_local_sync_device_id_$branchId';
+    var deviceId = preferences.getString(preferenceKey);
+    if (deviceId == null || deviceId.isEmpty) {
       deviceId = _uuid.v4();
+      await preferences.setString(preferenceKey, deviceId);
+    }
+    final device = await txn.query('devices', columns: ['id'],
+      where: 'id = ? AND branch_id = ?', whereArgs: [deviceId, branchId], limit: 1);
+    if (device.isEmpty) {
       await txn.insert('devices', {
         'id': deviceId,
         'branch_id': branchId,
         'device_name': 'This device',
         'device_role': 'pos',
         'last_seen_at': DateTime.now().toUtc().toIso8601String(),
-      });
-      await txn.insert('app_settings', {
-        'id': _uuid.v4(),
-        'branch_id': branchId,
-        'setting_key': 'pos_pro_local_sync_device_id',
-        'setting_value': deviceId,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
     }
     final payload = <String, Object?>{
