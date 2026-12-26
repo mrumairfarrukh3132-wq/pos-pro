@@ -15,6 +15,7 @@ import 'features/reports/reports_screen.dart';
 import 'features/inventory/inventory_screen.dart';
 import 'features/customers/customer_screen.dart';
 import 'features/security/security_screen.dart';
+import 'features/security/my_account_screen.dart';
 import 'features/security/permission_gate.dart';
 import 'features/sync/sync_screen.dart';
 import 'features/backup/backup_screen.dart';
@@ -59,6 +60,7 @@ class PosProApp extends StatelessWidget {
         GoRoute(path: '/reports', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'reports.view', child: ReportsScreen()))),
         GoRoute(path: '/inventory', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'inventory.manage', child: InventoryScreen()))),
         GoRoute(path: '/customers', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'customers.manage', child: CustomerScreen()))),
+        GoRoute(path: '/account', pageBuilder: (context, state) => _page(state, const MyAccountScreen())),
         GoRoute(path: '/security', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'users.manage', child: SecurityScreen()))),
       ],
     );
