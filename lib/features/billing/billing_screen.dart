@@ -6,6 +6,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
 import 'billing_repository.dart';
+import '../security/session_store.dart';
 import 'billing_calculation.dart';
 import '../printers/printer_auto_print_service.dart';
 import '../../core/widgets/pos_navigation.dart';
@@ -36,6 +37,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   bool _saving = false;
   String? _branchId;
   String? _activeShiftId;
+  String? _userId;
   List<Map<String,Object?>> _customers=[];
   String? _customerId;
   final _money = NumberFormat('#,##0.00');
@@ -70,13 +72,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final tables = await _billingRepo!.availableTables(menu.branchId);
     final customers = await database.raw.query('customers', where:'branch_id = ?', whereArgs:[menu.branchId], orderBy:'name COLLATE NOCASE');
     final drawerRows = await database.raw.query('cash_drawers', where: 'branch_id = ? AND is_active = 1', whereArgs: [menu.branchId], limit: 1);
+    final userId = await PosSessionStore.userId();
     String? activeShiftId;
-    if (drawerRows.isNotEmpty) {
-      final shifts = await database.raw.query('shifts', where: "drawer_id = ? AND status = 'open'", whereArgs: [drawerRows.first['id']], limit: 1);
+    if (drawerRows.isNotEmpty && userId != null) {
+      final shifts = await database.raw.query('shifts',
+        where: "drawer_id = ? AND cashier_id = ? AND status = 'open'",
+        whereArgs: [drawerRows.first['id'], userId], limit: 1);
       if (shifts.isNotEmpty) activeShiftId = shifts.first['id']! as String;
     }
     if (!mounted) return;
-    setState(() { _menu = menu; _tables = tables; _branchId = menu.branchId; _activeShiftId = activeShiftId; _customers = customers; _loading = false; });
+    setState(() { _menu = menu; _tables = tables; _branchId = menu.branchId; _activeShiftId = activeShiftId; _userId = userId; _customers = customers; _loading = false; });
   }
 
   @override
@@ -438,6 +443,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         taxMinor: totals.taxMinor,
         serviceChargeMinor: totals.serviceChargeMinor,
         shiftId: _activeShiftId,
+        cashierUserId: _userId,
         customerId: _customerId,
       );
       if (!mounted) return;
