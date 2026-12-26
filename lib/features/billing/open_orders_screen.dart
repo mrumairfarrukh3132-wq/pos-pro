@@ -51,8 +51,11 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
       final rows = await db.raw.rawQuery("""
         SELECT o.id,o.order_no,o.order_type,o.opened_at,t.name AS table_name,
           h.name AS hall_name,
-          COALESCE((SELECT SUM((oi.unit_price_minor * oi.qty_milli) / 1000)
-            FROM order_items oi WHERE oi.order_id=o.id),0) AS total_minor,
+          COALESCE(
+            (SELECT b.total_minor FROM bills b WHERE b.order_id=o.id ORDER BY b.created_at DESC LIMIT 1),
+            (SELECT SUM((oi.unit_price_minor * oi.qty_milli) / 1000)
+              FROM order_items oi WHERE oi.order_id=o.id),0
+          ) AS total_minor,
           COALESCE((SELECT SUM(p.amount_minor) FROM payments p
             JOIN bills b ON b.id=p.bill_id
             WHERE b.order_id=o.id AND p.status='captured'),0) AS paid_minor
