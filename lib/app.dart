@@ -53,7 +53,7 @@ class PosProApp extends StatelessWidget {
         GoRoute(path: '/', pageBuilder: (context, state) => _page(state, const AppEntryScreen())),
         GoRoute(path: '/login', pageBuilder: (context, state) => _page(state, const StaffLoginScreen())),
         GoRoute(path: '/dashboard', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'dashboard.view', child: DashboardScreen()))),
-        GoRoute(path: '/order-entry', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'orders.create', child: OrderTakerScreen())),
+        GoRoute(path: '/order-entry', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'orders.create', child: OrderTakerScreen()))),
         GoRoute(path: '/sync', pageBuilder: (context, state) => _page(state, const SyncScreen())),
         GoRoute(path: '/backup', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'settings.manage', child: BackupScreen()))),
         GoRoute(path: '/settings', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'settings.manage', child: RestaurantSettingsScreen()))),
