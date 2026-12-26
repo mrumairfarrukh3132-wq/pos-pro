@@ -44,7 +44,7 @@ class SecurityRepository {
   static const permissions=<String,String>{
     'dashboard.view':'View dashboard','sales.create':'Create sales','orders.create':'Create and send orders to kitchen',
     'sales.discount':'Apply discounts','sales.refund':'Process refunds',
-    'kot.manage':'Manage kitchen tickets','menu.manage':'Manage menu',
+    'kot.manage':'Manage kitchen tickets','kitchen.setup':'Configure kitchen stations','menu.manage':'Manage menu',
     'tables.manage':'Manage tables and halls','reports.view':'View reports',
     'shifts.manage':'Manage cash shifts','inventory.manage':'Manage inventory',
     'customers.manage':'Manage customers','users.manage':'Manage staff and roles',
@@ -60,8 +60,8 @@ class SecurityRepository {
         await txn.insert('permissions',{'id':e.key,'code':e.key,'description':e.value},conflictAlgorithm:ConflictAlgorithm.ignore);
       }
       const presets=<String,List<String>>{
-        'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
-        'Cashier':['dashboard.view','sales.create','orders.create','customers.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],
+        'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','kitchen.setup','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
+        'Cashier':['dashboard.view','sales.create','orders.create','customers.manage','shifts.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],
       };
       for(final e in presets.entries){
         final rows=await txn.query('roles',where:'name=?',whereArgs:[e.key],limit:1);
