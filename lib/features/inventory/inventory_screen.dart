@@ -191,21 +191,40 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   Future<void> addRecipe() async {
     final menu = (data['menuItems'] as List? ?? []).cast<Map<String, Object?>>();
     final ingredients = rows('ingredients');
-    if (menu.isEmpty || ingredients.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add menu items and ingredients first.'))); return; }
-    String menuId = menu.first['id'] as String; String ingredientId = ingredients.first['id'] as String;
-    final q = TextEditingController(text: '1');
+    if (menu.isEmpty || ingredients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add menu items and ingredients first.')));
+      return;
+    }
+    String menuId = menu.first['id'] as String;
+    final lines = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
-      title: const Text('Recipe ingredient'), content: Column(mainAxisSize: MainAxisSize.min, children: [
+      title: const Text('Create recipe'),
+      content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
         DropdownButtonFormField<String>(value: menuId, decoration: const InputDecoration(labelText: 'Menu item'),
-          items: menu.map((m) => DropdownMenuItem(value: m['id'] as String, child: Text(m['name'] as String))).toList(), onChanged: (v) => setD(() => menuId = v ?? menuId)),
-        DropdownButtonFormField<String>(value: ingredientId, decoration: const InputDecoration(labelText: 'Ingredient'),
-          items: ingredients.map((m) => DropdownMenuItem(value: m['id'] as String, child: Text(m['name'] as String))).toList(), onChanged: (v) => setD(() => ingredientId = v ?? ingredientId)),
-        TextField(controller: q, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Quantity per menu item')),
-      ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save recipe'))],
+          items: menu.map((m) => DropdownMenuItem(value: m['id'] as String, child: Text(m['name'] as String))).toList(),
+          onChanged: (v) => setD(() => menuId = v ?? menuId)),
+        const SizedBox(height: 12),
+        TextField(controller: lines, minLines: 3, maxLines: 6,
+          decoration: const InputDecoration(labelText: 'Ingredients (one per line)', hintText: 'Chicken=0.250\nSalt=0.005\nOil=0.020',
+            helperText: 'Format: exact ingredient name=quantity per menu item')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save recipe'))],
     )));
-    if (ok == true) await run(() => repo!.saveRecipe(menuItemId: menuId, lines: [(ingredientId: ingredientId, quantityMilli: milli(q.text))]));
-    q.dispose();
+    if (ok == true) await run(() async {
+      final parsed = <({String ingredientId, int quantityMilli})>[];
+      for (final line in lines.text.split('\\n')) {
+        if (line.trim().isEmpty) continue;
+        final parts = line.split('=');
+        if (parts.length != 2) throw const FormatException('Use Ingredient=Quantity on each line.');
+        final name = parts[0].trim().toLowerCase();
+        final match = ingredients.where((i) => (i['name'] as String).trim().toLowerCase() == name);
+        if (match.isEmpty) throw FormatException('Ingredient not found: ' + parts[0].trim());
+        parsed.add((ingredientId: match.first['id'] as String, quantityMilli: milli(parts[1])));
+      }
+      await repo!.saveRecipe(menuItemId: menuId, lines: parsed);
+    });
+    lines.dispose();
   }
 
   Future<void> receivePurchase() async {
