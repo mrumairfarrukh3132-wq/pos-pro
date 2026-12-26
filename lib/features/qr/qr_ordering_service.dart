@@ -123,7 +123,7 @@ class QrOrderingService {
     final body = StringBuffer()
       ..write('<header><h1>Restaurant Menu</h1><p>Table ${_escape(table['table_name'].toString())} • ${_escape(table['hall_name'].toString())}</p></header>')
       ..write('<div class="notice"><b>Important / Zaroori Hidayat</b><p>Order submit karne se pehle apna order achi tarah check kar lein. Submit hone ke baad aap khud order cancel ya change nahi kar sakte. Correction ke liye restaurant staff se rabta karein.</p><p>Please review your order carefully before submitting. Once placed, you cannot cancel or change it yourself. Contact restaurant staff if a correction is needed.</p></div>')
-      ..write('<form method="POST" onsubmit="return confirm(\\'Kya aap order confirm karte hain? Submit ke baad cancel/change nahi ho sakega.\\\\nDo you confirm? This order cannot be cancelled or changed after submission.\\')"><input type="hidden" name="request_id" value="${_uuid.v4()}">');
+      ..write("""<form method="POST" onsubmit='return confirm("Kya aap order confirm karte hain? Submit ke baad cancel/change nahi ho sakega.\\nDo you confirm? This order cannot be cancelled or changed after submission.")'><input type="hidden" name="request_id" value="${_uuid.v4()}">""");
     var category = '';
     for (final item in items) {
       final nextCategory = item['category_name'] as String? ?? 'Menu';
