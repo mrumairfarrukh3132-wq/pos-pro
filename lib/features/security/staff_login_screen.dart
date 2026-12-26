@@ -101,10 +101,16 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                     const Text('Staff login • Select your own account',
                       textAlign: TextAlign.center),
                     const SizedBox(height: 26),
-                    if (_users.isEmpty)
+                    if (_users.isEmpty) ...[
                       const Text('Abhi staff account nahi bana. Pehle owner account setup karein.',
-                        textAlign: TextAlign.center)
-                    else ...[
+                        textAlign: TextAlign.center),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: () => context.go('/shifts'),
+                        icon: const Icon(Icons.store_mall_directory_outlined),
+                        label: const Text('First-time Owner setup'),
+                      ),
+                    ] else ...[
                       DropdownButtonFormField<String>(
                         value: _selectedUserId,
                         decoration: const InputDecoration(labelText: 'Staff account', border: OutlineInputBorder()),
