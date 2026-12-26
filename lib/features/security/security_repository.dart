@@ -240,6 +240,52 @@ class SecurityRepository {
     });
   }
 
+  Future<List<Map<String, Object?>>> orderTakers(String branchId) {
+    return database.raw.query(
+      'order_takers',
+      where: 'branch_id = ?',
+      whereArgs: [branchId],
+      orderBy: 'display_name COLLATE NOCASE',
+    );
+  }
+
+  Future<void> saveOrderTaker({
+    String? id,
+    required String branchId,
+    required String name,
+  }) async {
+    final clean = name.trim();
+    if (clean.isEmpty) throw ArgumentError('Order taker ka naam zaroori hai.');
+    if (id == null) {
+      await database.raw.insert('order_takers', {
+        'id': _uuid.v4(),
+        'branch_id': branchId,
+        'display_name': clean,
+        'is_active': 1,
+      });
+    } else {
+      await database.raw.update(
+        'order_takers',
+        {'display_name': clean},
+        where: 'id = ? AND branch_id = ?',
+        whereArgs: [id, branchId],
+      );
+    }
+  }
+
+  Future<void> setOrderTakerActive(
+    String branchId,
+    String id,
+    bool active,
+  ) async {
+    await database.raw.update(
+      'order_takers',
+      {'is_active': active ? 1 : 0},
+      where: 'id = ? AND branch_id = ?',
+      whereArgs: [id, branchId],
+    );
+  }
+
   Future<void> createRole(String name) async {
     final clean=name.trim();if(clean.isEmpty)throw ArgumentError('Role name zaroori hai.');
     await database.raw.insert('roles',{'id':_uuid.v4(),'name':clean});
