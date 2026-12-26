@@ -120,7 +120,7 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                       ),
                     ] else ...[
                       if (_hasDemoAccounts)
-                        const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('DEMO test PINs: Owner 0000 • Waiter Ali 1111 • Kitchen Staff 2222 • Cashier Sara 3333. Real use se pehle in PINs ko change karein.'))),
+                        const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('DEMO test PINs: Owner 0000 • Waiter Ali 1111 • Waiter Sara 1112 • Waiter Bilal 1113 • Kitchen 2222 • Cashier 3333. Real use se pehle in PINs ko change karein.'))),
                       DropdownButtonFormField<String>(
                         value: _selectedUserId,
                         decoration: const InputDecoration(labelText: 'Staff account', border: OutlineInputBorder()),
