@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import 'kot_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
+import '../security/session_store.dart';
 
 class KotScreen extends ConsumerStatefulWidget {
   const KotScreen({super.key});
@@ -40,7 +42,7 @@ class _KotScreenState extends ConsumerState<KotScreen> {
     return Scaffold(
       drawer: const PosNavigationDrawer(),
       bottomNavigationBar: const PosBottomNavigationBar(),
-      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Kitchen Orders (KOT)')),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Kitchen Orders (KOT)'),actions:[IconButton(tooltip:'Logout',onPressed:() async {await PosSessionStore.signOut();if(context.mounted)GoRouter.of(context).go('/login');},icon:const Icon(Icons.logout_rounded))]),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Database error: $error')),
@@ -152,10 +154,6 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                             }),
                             const SizedBox(height: 8),
                             Row(children: [
-                              TextButton(
-                                onPressed: () => _changeStatus(id, 'cancelled'),
-                                child: const Text('Cancel KOT'),
-                              ),
                               const Spacer(),
                               FilledButton(
                                 onPressed: () => _changeStatus(id, nextStatus),
