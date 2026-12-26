@@ -65,7 +65,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
         deviceId: device['id']! as String,
         token: token,
         onEvents: (source, events) =>
-            SyncRepository(db).acceptTransportEvents(source, events),
+            SyncRepository(db).acceptTransportEvents(source, branchId!, events),
       );
       final interfaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,

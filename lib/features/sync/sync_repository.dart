@@ -82,14 +82,69 @@ class SyncRepository {
 
   Future<List<String>> acceptTransportEvents(
     String sourceDeviceId,
+    String branchId,
     List<Map<String, Object?>> events,
   ) async {
-    if (sourceDeviceId.trim().isEmpty) throw ArgumentError('Source device missing hai.');
+    if (sourceDeviceId.trim().isEmpty || branchId.trim().isEmpty) {
+      throw ArgumentError('Source device aur branch dono zaroori hain.');
+    }
     final accepted = <String>[];
     await database.transaction((txn) async {
+      final source = await txn.query(
+        'devices',
+        columns: ['id'],
+        where: 'id = ? AND branch_id = ?',
+        whereArgs: [sourceDeviceId, branchId],
+        limit: 1,
+      );
+      if (source.isEmpty) {
+        final elsewhere = await txn.query(
+          'devices',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: [sourceDeviceId],
+          limit: 1,
+        );
+        if (elsewhere.isNotEmpty) {
+          throw StateError('Source device is registered to a different branch.');
+        }
+        // The authenticated pairing token proves access to this branch host.
+        // First contact safely enrolls the sender using its stable device ID.
+        await txn.insert('devices', {
+          'id': sourceDeviceId,
+          'branch_id': branchId,
+          'device_name': 'Paired device ${sourceDeviceId.substring(0, 8)}',
+          'device_role': 'pos',
+          'last_seen_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      final batchIds = <String>{};
       for (final event in events) {
-        final eventUuid = event['eventUuid'] as String;
-        final seen = await txn.query('sync_inbox', where: 'event_uuid=?', whereArgs: [eventUuid], limit: 1);
+        final eventUuid = event['eventUuid'];
+        final aggregateType = event['aggregateType'];
+        final aggregateId = event['aggregateId'];
+        final payloadJson = event['payloadJson'];
+        final createdAt = event['createdAt'];
+        if (eventUuid is! String || eventUuid.trim().isEmpty ||
+            aggregateType is! String || aggregateType.trim().isEmpty ||
+            aggregateId is! String || aggregateId.trim().isEmpty ||
+            payloadJson is! String || payloadJson.length > 128 * 1024 ||
+            createdAt is! String || DateTime.tryParse(createdAt) == null) {
+          throw const FormatException('Sync event fields are invalid.');
+        }
+        if (!batchIds.add(eventUuid)) {
+          throw const FormatException('A sync batch cannot contain duplicate event IDs.');
+        }
+        final payload = jsonDecode(payloadJson);
+        if (payload is! Map<String, dynamic>) {
+          throw const FormatException('Sync event payload must be a JSON object.');
+        }
+        final seen = await txn.query(
+          'sync_inbox',
+          where: 'event_uuid = ?',
+          whereArgs: [eventUuid],
+          limit: 1,
+        );
         if (seen.isNotEmpty) {
           accepted.add(eventUuid);
           continue;

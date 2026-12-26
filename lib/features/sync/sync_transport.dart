@@ -73,7 +73,13 @@ class SyncTransportServer {
           await request.response.close();
           return;
         }
+        if (source == deviceId) {
+          request.response.statusCode = HttpStatus.badRequest;
+          await request.response.close();
+          return;
+        }
         final events = <Map<String, Object?>>[];
+        final eventIds = <String>{};
         for (final value in rawEvents) {
           if (value is! Map) {
             request.response.statusCode = HttpStatus.badRequest;
@@ -81,16 +87,27 @@ class SyncTransportServer {
             return;
           }
           final event = Map<String, Object?>.from(value);
-          if (event['eventUuid'] is! String ||
-              event['aggregateType'] is! String ||
-              event['aggregateId'] is! String ||
-              event['payloadJson'] is! String ||
-              event['createdAt'] is! String) {
+          final eventId = event['eventUuid'];
+          final aggregateType = event['aggregateType'];
+          final aggregateId = event['aggregateId'];
+          final payloadJson = event['payloadJson'];
+          final createdAt = event['createdAt'];
+          if (eventId is! String || eventId.trim().isEmpty ||
+              aggregateType is! String || aggregateType.trim().isEmpty ||
+              aggregateId is! String || aggregateId.trim().isEmpty ||
+              payloadJson is! String || payloadJson.length > 128 * 1024 ||
+              createdAt is! String || DateTime.tryParse(createdAt) == null ||
+              !eventIds.add(eventId)) {
             request.response.statusCode = HttpStatus.badRequest;
             await request.response.close();
             return;
           }
-          jsonDecode(event['payloadJson']! as String);
+          final payload = jsonDecode(payloadJson);
+          if (payload is! Map<String, dynamic>) {
+            request.response.statusCode = HttpStatus.badRequest;
+            await request.response.close();
+            return;
+          }
           events.add(event);
         }
         final accepted = await onEvents(source, events);

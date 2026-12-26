@@ -92,4 +92,62 @@ void main() {
       await server.close();
     }
   });
+  test('server rejects duplicate event IDs in one batch', () async {
+    final server = await SyncTransportServer.start(
+      branchId: 'branch-a',
+      deviceId: 'server-device',
+      token: token,
+      port: 0,
+      onEvents: (_, events) async => events.map((e) => e['eventUuid']! as String).toList(),
+    );
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse('http://127.0.0.1:${server.port}/sync/push'));
+      request.headers
+        ..set(HttpHeaders.authorizationHeader, 'Bearer $token')
+        ..contentType = ContentType.json;
+      request.write(jsonEncode({
+        'protocol': 1,
+        'branchId': 'branch-a',
+        'sourceDeviceId': 'client-device',
+        'events': [event, event],
+      }));
+      final response = await request.close();
+      expect(response.statusCode, HttpStatus.badRequest);
+      await response.drain<void>();
+    } finally {
+      client.close(force: true);
+      await server.close();
+    }
+  });
+
+  test('server rejects non-object event payloads', () async {
+    final server = await SyncTransportServer.start(
+      branchId: 'branch-a',
+      deviceId: 'server-device',
+      token: token,
+      port: 0,
+      onEvents: (_, events) async => events.map((e) => e['eventUuid']! as String).toList(),
+    );
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse('http://127.0.0.1:${server.port}/sync/push'));
+      request.headers
+        ..set(HttpHeaders.authorizationHeader, 'Bearer $token')
+        ..contentType = ContentType.json;
+      request.write(jsonEncode({
+        'protocol': 1,
+        'branchId': 'branch-a',
+        'sourceDeviceId': 'client-device',
+        'events': [{...event, 'payloadJson': '["not","an","object"]'}],
+      }));
+      final response = await request.close();
+      expect(response.statusCode, HttpStatus.badRequest);
+      await response.drain<void>();
+    } finally {
+      client.close(force: true);
+      await server.close();
+    }
+  });
+
 }
