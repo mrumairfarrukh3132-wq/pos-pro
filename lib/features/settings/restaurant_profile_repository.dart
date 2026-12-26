@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
+import '../security/security_repository.dart';
 
 class RestaurantProfile {
   const RestaurantProfile({
@@ -90,6 +91,7 @@ class RestaurantProfileRepository {
     if (branchRows.isEmpty) {
       throw StateError('Restaurant branch is missing from the local database.');
     }
+    await SecurityRepository(_database).ensureDefaults(branchRows.first['id']! as String);
     return RestaurantProfile.fromRows(business, branchRows.first);
   }
 
