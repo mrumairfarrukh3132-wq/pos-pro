@@ -66,39 +66,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           return ListView(
             padding: EdgeInsets.fromLTRB(wide ? 28 : 18, 12, wide ? 28 : 18, 28),
             children: [
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF7168F7), Color(0xFF4941B9), Color(0xFF29245F)],
-                  ),
-                  borderRadius: BorderRadius.circular(26),
-                  boxShadow: [BoxShadow(color: const Color(0xFF6258E8).withValues(alpha: .22), blurRadius: 24, offset: const Offset(0, 12))],
-                ),
-                child: Stack(children: [
-                  Positioned(right: -12, top: -16, child: Icon(Icons.point_of_sale_rounded, size: 118, color: Colors.white.withValues(alpha: .09))),
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(30)),
-                      child: const Text('RESTAURANT MANAGEMENT', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
-                    ),
-                    const SizedBox(height: 17),
-                    const Text('Your business,\none smart dashboard.', style: TextStyle(color: Colors.white, fontSize: 25, height: 1.13, fontWeight: FontWeight.w800, letterSpacing: -.6)),
-                    const SizedBox(height: 9),
-                    Text('Manage sales, kitchen, inventory and your team.', style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 12)),
-                    const SizedBox(height: 18),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF5147D9), padding: const EdgeInsets.symmetric(horizontal: 16)),
-                      onPressed: () => context.go('/billing'),
-                      icon: const Icon(Icons.add_rounded, size: 19),
-                      label: const Text('New sale'),
-                    ),
-                  ]),
-                ]),
-              ),
               const SizedBox(height: 25),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 Text('Restaurant overview', style: Theme.of(context).textTheme.titleLarge),
