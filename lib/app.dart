@@ -11,6 +11,7 @@ import 'features/kot/kitchen_departments_screen.dart';
 import 'features/printers/printer_settings_screen.dart';
 import 'features/shifts/shifts_screen.dart';
 import 'features/reports/reports_screen.dart';
+import 'features/inventory/inventory_screen.dart';
 class PosProApp extends StatelessWidget {
  const PosProApp({super.key});
  @override Widget build(BuildContext context) {
@@ -25,6 +26,7 @@ class PosProApp extends StatelessWidget {
    GoRoute(path:'/printers',builder:(context,state)=>const PrinterSettingsScreen()),
    GoRoute(path:'/shifts',builder:(context,state)=>const ShiftsScreen()),
    GoRoute(path:'/reports',builder:(context,state)=>const ReportsScreen()),
+   GoRoute(path:'/inventory',builder:(context,state)=>const InventoryScreen()),
   ]);
   return MaterialApp.router(title:'POS PRO',debugShowCheckedModeBanner:false,theme:AppTheme.light,darkTheme:AppTheme.dark,themeMode:ThemeMode.system,routerConfig:router);
  }
