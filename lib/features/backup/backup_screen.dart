@@ -130,6 +130,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         if (await rollback.exists()) await rollback.delete();
       } catch (_) {
         if (await rollback.exists()) {
+          for (final suffix in ['-wal', '-shm']) {
+            final sidecar = File('$targetPath$suffix');
+            if (await sidecar.exists()) await sidecar.delete();
+          }
           await rollback.copy(targetPath);
           await PosDatabase.open();
         }
