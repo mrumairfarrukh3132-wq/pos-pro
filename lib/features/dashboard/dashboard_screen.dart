@@ -66,7 +66,7 @@ class DashboardScreen extends StatelessWidget {
               ),
               const SizedBox(height: 25),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text('Today at a glance', style: Theme.of(context).textTheme.titleLarge),
+                Text('Restaurant overview', style: Theme.of(context).textTheme.titleLarge),
                 Text('LIVE OVERVIEW', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1)),
               ]),
               const SizedBox(height: 12),
