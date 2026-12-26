@@ -143,6 +143,76 @@ class SecurityRepository {
       await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_pin_reset','entity_type':'user','entity_id':userId,'reason':'Staff PIN reset','created_at':now});
     });
   }
+  Future<Map<String, Object?>?> activeShiftUser(String branchId) async {
+    final rows = await database.raw.rawQuery("""
+      SELECT u.id, u.display_name, u.pin_hash,
+             GROUP_CONCAT(r.name, ', ') AS roles
+      FROM shifts s
+      JOIN cash_drawers d ON d.id = s.drawer_id
+      JOIN users u ON u.id = s.cashier_id
+      LEFT JOIN user_roles ur ON ur.user_id = u.id
+      LEFT JOIN roles r ON r.id = ur.role_id
+      WHERE d.branch_id = ? AND s.status = 'open'
+        AND d.is_active = 1 AND u.is_active = 1
+      GROUP BY u.id
+      ORDER BY MAX(s.opened_at) DESC
+      LIMIT 1
+    """, [branchId]);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> changeActiveUserPin(
+    String branchId,
+    String currentPin,
+    String newPin,
+  ) async {
+    bool valid(String pin) =>
+        pin.length >= 4 &&
+        pin.length <= 6 &&
+        pin.codeUnits.every((value) => value >= 48 && value <= 57);
+    if (!valid(newPin)) {
+      throw ArgumentError('New PIN 4 se 6 digits ka hona chahiye.');
+    }
+
+    final now = DateTime.now().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      final rows = await txn.rawQuery("""
+        SELECT u.id, u.display_name, u.pin_hash
+        FROM shifts s
+        JOIN cash_drawers d ON d.id = s.drawer_id
+        JOIN users u ON u.id = s.cashier_id
+        WHERE d.branch_id = ? AND s.status = 'open'
+          AND d.is_active = 1 AND u.is_active = 1
+        ORDER BY s.opened_at DESC
+        LIMIT 1
+      """, [branchId]);
+      if (rows.isEmpty) {
+        throw StateError('Pehle apne cashier account se shift open karein.');
+      }
+      final user = rows.first;
+      final stored = user['pin_hash'] as String? ?? '';
+      if (!PinHasher.verify(currentPin, stored)) {
+        throw StateError('Current PIN ghalat hai.');
+      }
+      await txn.update(
+        'users',
+        {'pin_hash': _hash(newPin)},
+        where: 'id = ? AND branch_id = ? AND is_active = 1',
+        whereArgs: [user['id'], branchId],
+      );
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(),
+        'branch_id': branchId,
+        'actor_id': user['id'],
+        'action': 'own_pin_changed',
+        'entity_type': 'user',
+        'entity_id': user['id'],
+        'reason': 'Active signed-in staff member changed own PIN',
+        'created_at': now,
+      });
+    });
+  }
+
   Future<void> changeOwnerPin(String branchId, String currentPin, String newPin) async {
     bool valid(String pin) => pin.length >= 4 && pin.length <= 6 &&
         pin.codeUnits.every((value) => value >= 48 && value <= 57);
