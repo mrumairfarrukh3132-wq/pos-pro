@@ -172,7 +172,7 @@ class QrOrderingService {
       }
       final tableRows = await txn.rawQuery("""
         SELECT t.id FROM dining_tables t JOIN halls h ON h.id=t.hall_id
-        WHERE t.id=? AND h.branch_id=? LIMIT 1
+        WHERE t.id=? AND h.branch_id=? AND t.status!='cleaning' LIMIT 1
       """, [tableId, branchId]);
       if (tableRows.isEmpty) throw StateError('Table no longer exists.');
       final next = await txn.rawQuery(
@@ -180,11 +180,17 @@ class QrOrderingService {
         [branchId],
       );
       final number = next.first['next_no'] as int;
-      final departmentRows = await txn.query(
+      var departmentRows = await txn.query(
         'kitchen_departments', columns: ['id'],
         where: 'branch_id=?', whereArgs: [branchId],
       );
-      if (departmentRows.isEmpty) throw StateError('Kitchen station not configured.');
+      if (departmentRows.isEmpty) {
+        await txn.insert('kitchen_departments', {
+          'id': _uuid.v4(), 'branch_id': branchId, 'name': 'Main Kitchen',
+        });
+        departmentRows = await txn.query('kitchen_departments',
+          columns: ['id'], where: 'branch_id=?', whereArgs: [branchId]);
+      }
       final departments = departmentRows.map((row) => row['id'] as String).toSet();
       final fallback = departments.first;
       await txn.insert('orders', {
