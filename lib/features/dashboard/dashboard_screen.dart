@@ -106,7 +106,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 crossAxisSpacing: 11,
                 mainAxisSpacing: 11,
                 childAspectRatio: wide ? 2.05 : 1.62,
-                children: const [
+                children: [
                   _MetricCard(title: 'Today sales', value: data?.formattedSales ?? (metrics.isLoading ? '...' : '—'), icon: Icons.payments_outlined, tint: Color(0xFF35C9A5)),
                   _MetricCard(title: 'Orders today', value: data?.ordersToday.toString() ?? (metrics.isLoading ? '...' : '—'), icon: Icons.receipt_long_outlined, tint: Color(0xFF7C72FF)),
                   _MetricCard(title: 'Running orders', value: data?.runningOrders.toString() ?? (metrics.isLoading ? '...' : '—'), icon: Icons.hourglass_top_rounded, tint: Color(0xFFFFB454)),
