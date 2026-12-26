@@ -18,6 +18,9 @@ import 'features/security/security_screen.dart';
 import 'features/security/my_account_screen.dart';
 import 'features/security/order_takers_screen.dart';
 import 'features/security/permission_gate.dart';
+import 'features/security/staff_login_screen.dart';
+import 'features/security/app_entry_screen.dart';
+import 'features/orders/order_taker_screen.dart';
 import 'features/sync/sync_screen.dart';
 import 'features/backup/backup_screen.dart';
 
@@ -47,7 +50,10 @@ class PosProApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final router = GoRouter(
       routes: [
-        GoRoute(path: '/', pageBuilder: (context, state) => _page(state, const DashboardScreen())),
+        GoRoute(path: '/', pageBuilder: (context, state) => _page(state, const AppEntryScreen())),
+        GoRoute(path: '/login', pageBuilder: (context, state) => _page(state, const StaffLoginScreen())),
+        GoRoute(path: '/dashboard', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'dashboard.view', child: DashboardScreen()))),
+        GoRoute(path: '/order-entry', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'orders.create', child: OrderTakerScreen())),
         GoRoute(path: '/sync', pageBuilder: (context, state) => _page(state, const SyncScreen())),
         GoRoute(path: '/backup', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'settings.manage', child: BackupScreen()))),
         GoRoute(path: '/settings', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'settings.manage', child: RestaurantSettingsScreen()))),
