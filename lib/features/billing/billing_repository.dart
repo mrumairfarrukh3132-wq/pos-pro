@@ -3,11 +3,24 @@ import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
 
 class CartLine {
-  CartLine({required this.item, required this.unitPriceMinor, this.quantity = 1});
+  CartLine({
+    required this.item,
+    required this.unitPriceMinor,
+    this.variant,
+    List<MenuAddon> selectedAddons = const [],
+    this.quantity = 1,
+  }) : selectedAddons = List.unmodifiable(selectedAddons);
+
   final MenuItem item;
   final int unitPriceMinor;
+  final MenuVariant? variant;
+  final List<MenuAddon> selectedAddons;
   int quantity;
-  int get lineTotalMinor => unitPriceMinor * quantity;
+
+  int get modifierTotalMinor =>
+      selectedAddons.fold<int>(0, (sum, addon) => sum + addon.priceDeltaMinor);
+  int get effectiveUnitPriceMinor => unitPriceMinor + modifierTotalMinor;
+  int get lineTotalMinor => effectiveUnitPriceMinor * quantity;
 }
 
 class CheckoutResult {
@@ -37,14 +50,40 @@ class BillingRepository {
     if (cart.isEmpty) throw ArgumentError('Cart is empty.');
     if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
     if (orderType == 'dine_in' && tableId == null) throw ArgumentError('Select a table for dine-in.');
+    if (shiftId == null || shiftId.trim().isEmpty) {
+      throw StateError('Open an active cashier shift before checkout.');
+    }
+    if (cart.any((line) => line.quantity < 1 || line.quantity > 1000000 ||
+        line.unitPriceMinor < 0 || line.unitPriceMinor > 9000000000000000 ||
+        line.selectedAddons.any((addon) =>
+          addon.priceDeltaMinor < 0 || addon.priceDeltaMinor > 9000000000000000))) {
+      throw ArgumentError('Cart contains an invalid quantity or price.');
+    }
     if (payments.any((payment) => payment.amountMinor < 0)) {
       throw ArgumentError('Payment cannot be negative.');
     }
-    final subtotal = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
+    final subtotalBig = cart.fold<BigInt>(
+      BigInt.zero,
+      (sum, line) => sum +
+          (BigInt.from(line.unitPriceMinor) +
+              line.selectedAddons.fold<BigInt>(
+                BigInt.zero,
+                (addonSum, addon) => addonSum + BigInt.from(addon.priceDeltaMinor),
+              )) *
+              BigInt.from(line.quantity),
+    );
+    if (subtotalBig > BigInt.from(9000000000000000)) {
+      throw ArgumentError('Cart total exceeds the supported amount range.');
+    }
+    final subtotal = subtotalBig.toInt();
     if (discountMinor < 0 || discountMinor > subtotal || taxMinor < 0 || serviceChargeMinor < 0) throw ArgumentError('Invalid bill adjustments.');
     final total = subtotal - discountMinor + taxMinor + serviceChargeMinor;
-    final paymentMinor = payments.fold<int>(0, (sum, payment) => sum + payment.amountMinor);
-    if (paymentMinor > total) throw ArgumentError('Payments cannot exceed bill total.');
+    final paymentBig = payments.fold<BigInt>(
+      BigInt.zero, (sum, payment) => sum + BigInt.from(payment.amountMinor));
+    if (paymentBig > BigInt.from(total)) {
+      throw ArgumentError('Payments cannot exceed bill total.');
+    }
+    final paymentMinor = paymentBig.toInt();
     if (payments.any((payment) => payment.amountMinor > 0 && payment.method.trim().isEmpty)) {
       throw ArgumentError('Select a method for every payment.');
     }
@@ -52,6 +91,27 @@ class BillingRepository {
     final orderId = _uuid.v4();
     final billId = _uuid.v4();
     return database.transaction((txn) async {
+      final shiftRows = await txn.rawQuery('''
+        SELECT s.id FROM shifts s
+        JOIN cash_drawers d ON d.id = s.drawer_id
+        WHERE s.id = ? AND d.branch_id = ? AND d.is_active = 1 AND s.status = 'open'
+        LIMIT 1
+      ''', [shiftId, branchId]);
+      if (shiftRows.isEmpty) throw StateError('Selected cashier shift is not open for this branch.');
+      if (customerId != null) {
+        final customers = await txn.query('customers',
+          where: 'id = ? AND branch_id = ?', whereArgs: [customerId, branchId], limit: 1);
+        if (customers.isEmpty) throw StateError('Selected customer was not found in this branch.');
+      }
+      if (tableId != null) {
+        final tables = await txn.rawQuery('''
+          SELECT t.id FROM dining_tables t
+          JOIN halls h ON h.id = t.hall_id
+          WHERE t.id = ? AND h.branch_id = ? AND t.status = 'free'
+          LIMIT 1
+        ''', [tableId, branchId]);
+        if (tables.isEmpty) throw StateError('Selected table is not free or does not belong to this branch.');
+      }
       final orderRows = await txn.rawQuery(
         'SELECT COALESCE(MAX(order_no), 0) + 1 AS next_no FROM orders WHERE branch_id = ?', [branchId]);
       final billRows = await txn.rawQuery(
@@ -99,10 +159,20 @@ class BillingRepository {
         final orderItemId = _uuid.v4();
         await txn.insert('order_items', {
           'id': orderItemId, 'order_id': orderId, 'menu_item_id': line.item.id,
-          'item_name_snapshot': line.item.name, 'qty_milli': line.quantity * 1000,
-          'unit_price_minor': line.unitPriceMinor, 'discount_minor': 0,
+          'item_name_snapshot': line.item.name,
+          'variant_name_snapshot': line.variant?.name,
+          'qty_milli': line.quantity * 1000,
+          'unit_price_minor': line.effectiveUnitPriceMinor, 'discount_minor': 0,
           'tax_minor': 0, 'status': 'new', 'added_at': now,
         });
+        for (final addon in line.selectedAddons) {
+          await txn.insert('order_item_modifiers', {
+            'id': _uuid.v4(),
+            'order_item_id': orderItemId,
+            'modifier_name_snapshot': addon.name,
+            'price_delta_minor': addon.priceDeltaMinor,
+          });
+        }
         final requestedDepartment = line.item.kitchenDepartmentId;
         final departmentId = requestedDepartment != null &&
                 availableDepartmentIds.contains(requestedDepartment)
@@ -115,7 +185,7 @@ class BillingRepository {
         await txn.insert('bill_items', {
           'id': _uuid.v4(), 'bill_id': billId, 'order_item_id': orderItemId,
           'item_name_snapshot': line.item.name, 'qty_milli': line.quantity * 1000,
-          'unit_price_minor': line.unitPriceMinor, 'line_total_minor': lineTotal,
+          'unit_price_minor': line.effectiveUnitPriceMinor, 'line_total_minor': lineTotal,
         });
         final recipeRows = await txn.query('recipes',
           where: 'menu_item_id = ? AND is_active = 1',
@@ -179,22 +249,6 @@ class BillingRepository {
           'id': _uuid.v4(), 'bill_id': billId, 'shift_id': shiftId, 'method': payment.method,
           'amount_minor': payment.amountMinor, 'status': 'captured', 'received_at': now,
         });
-      }
-      if (customerId != null) {
-        final earnedPoints = total ~/ 10000;
-        if (earnedPoints > 0) {
-          final customerRows = await txn.query('customers',
-            where: 'id = ? AND branch_id = ?', whereArgs: [customerId, branchId], limit: 1);
-          if (customerRows.isEmpty) throw StateError('Selected customer was not found.');
-          final current = customerRows.first['loyalty_points']! as int;
-          await txn.update('customers', {'loyalty_points': current + earnedPoints},
-            where: 'id = ?', whereArgs: [customerId]);
-          await txn.insert('loyalty_transactions', {
-            'id': _uuid.v4(), 'customer_id': customerId, 'bill_id': billId,
-            'points_delta': earnedPoints, 'reason': 'Earned on bill #$billNo',
-            'created_at': now,
-          });
-        }
       }
       if (customerId != null) {
         final earnedPoints = total ~/ 10000;

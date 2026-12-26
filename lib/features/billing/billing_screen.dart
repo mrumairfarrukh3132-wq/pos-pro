@@ -157,23 +157,112 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     return Card(
       child: ListTile(
         title: Text(item.name),
-        subtitle: Text(_format(price) + (item.variants.isNotEmpty ? ' • ${item.variants.length} sizes' : '')),
+        subtitle: Text(_format(price) +
+            (item.variants.isNotEmpty ? ' • ${item.variants.length} sizes' : '') +
+            (item.addons.isNotEmpty ? ' • ${item.addons.length} add-ons' : '')),
         trailing: IconButton(
           icon: const Icon(Icons.add_circle, color: Color(0xFF6C63FF)),
-          onPressed: price <= 0 ? null : () => setState(() {
-            CartLine? existing;
-            for (final line in _cart) {
-              if (line.item.id == item.id) { existing = line; break; }
-            }
-            if (existing == null) {
-              _cart.add(CartLine(item: item, unitPriceMinor: price));
-            } else {
-              existing.quantity++;
-            }
-          }),
+          onPressed: () => _addItem(item),
         ),
+        onTap: () => _addItem(item),
       ),
     );
+  }
+
+  Future<void> _addItem(MenuItem item) async {
+    final defaultPrice = item.channelPrices[_channel] ?? item.displayPrice;
+    String? selectedVariantId = item.variants.isEmpty ? null : item.variants.first.id;
+    final selectedAddonIds = <String>{};
+    final selection = await showDialog<({String? variantId, List<String> addonIds})>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final variantMatches = item.variants.where((v) => v.id == selectedVariantId).toList();
+          final variant = variantMatches.isEmpty ? null : variantMatches.first;
+          final basePrice = variant?.priceMinor ?? defaultPrice;
+          final addonTotal = item.addons
+              .where((a) => selectedAddonIds.contains(a.name))
+              .fold<int>(0, (sum, a) => sum + a.priceDeltaMinor);
+          return AlertDialog(
+            title: Text(item.name),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (item.variants.isNotEmpty) ...[
+                      Text('Choose size', style: Theme.of(context).textTheme.titleSmall),
+                      ...item.variants.map((v) => RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        value: v.id,
+                        groupValue: selectedVariantId,
+                        title: Text(v.name),
+                        subtitle: Text(_format(v.priceMinor)),
+                        onChanged: (value) => setDialogState(() => selectedVariantId = value),
+                      )),
+                    ],
+                    if (item.addons.isNotEmpty) ...[
+                      const Divider(),
+                      Text('Add-ons', style: Theme.of(context).textTheme.titleSmall),
+                      ...item.addons.map((addon) => CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: selectedAddonIds.contains(addon.name),
+                        title: Text(addon.name),
+                        subtitle: Text('+ ${_format(addon.priceDeltaMinor)}'),
+                        onChanged: (checked) => setDialogState(() {
+                          if (checked == true) {
+                            selectedAddonIds.add(addon.name);
+                          } else {
+                            selectedAddonIds.remove(addon.name);
+                          }
+                        }),
+                      )),
+                    ],
+                    const Divider(),
+                    Text('Unit price: ${_format(basePrice + addonTotal)}',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel')),
+              FilledButton(onPressed: basePrice + addonTotal <= 0 ? null : () =>
+                Navigator.pop(dialogContext, (
+                  variantId: selectedVariantId,
+                  addonIds: selectedAddonIds.toList(),
+                )),
+                child: const Text('Add to cart')),
+            ],
+          );
+        },
+      ),
+    );
+    if (selection == null || !mounted) return;
+    final variantMatches = item.variants.where((v) => v.id == selection.variantId).toList();
+    final variant = variantMatches.isEmpty ? null : variantMatches.first;
+    final unitPrice = variant?.priceMinor ?? defaultPrice;
+    final addons = item.addons.where((a) => selection.addonIds.contains(a.name)).toList();
+    final existingIndex = _cart.indexWhere((line) =>
+      line.item.id == item.id &&
+      line.variant?.id == variant?.id &&
+      line.selectedAddons.map((a) => a.name).toSet().containsAll(addons.map((a) => a.name)) &&
+      addons.map((a) => a.name).toSet().containsAll(line.selectedAddons.map((a) => a.name)));
+    setState(() {
+      if (existingIndex >= 0) {
+        _cart[existingIndex].quantity++;
+      } else {
+        _cart.add(CartLine(
+          item: item,
+          unitPriceMinor: unitPrice,
+          variant: variant,
+          selectedAddons: addons,
+        ));
+      }
+    });
   }
 
   Widget _cartPanel() => Container(
@@ -226,7 +315,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           itemBuilder: (context, index) {
             final line = _cart[index];
             return Row(children: [
-              Expanded(child: Text(line.item.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              Expanded(child: Text(
+                '${line.item.name}${line.variant == null ? '' : ' • ${line.variant!.name}'}'
+                '${line.selectedAddons.isEmpty ? '' : ' • ${line.selectedAddons.map((a) => a.name).join(', ')}'}',
+                maxLines: 2, overflow: TextOverflow.ellipsis)),
               IconButton(onPressed: () => setState(() {
                 if (line.quantity > 1) {
                   line.quantity--;
