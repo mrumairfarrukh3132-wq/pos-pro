@@ -22,7 +22,6 @@ void main() {
       otherX: 20, otherY: 60, otherWidth: 100, otherHeight: 70,
     ), isTrue);
   });
-}
 
   test('rotated tables use oriented collision geometry', () {
     expect(TableLayoutGeometry.overlaps(
@@ -41,3 +40,4 @@ void main() {
       canvasWidth: 1000, canvasHeight: 700,
     ), isTrue);
   });
+}
