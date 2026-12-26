@@ -46,6 +46,7 @@ class BillingRepository {
     required int taxMinor,
     required int serviceChargeMinor,
     String? shiftId,
+    String? cashierUserId,
     String? customerId,
   }) async {
     if (cart.isEmpty) throw ArgumentError('Cart is empty.');
@@ -96,8 +97,9 @@ class BillingRepository {
         SELECT s.id FROM shifts s
         JOIN cash_drawers d ON d.id = s.drawer_id
         WHERE s.id = ? AND d.branch_id = ? AND d.is_active = 1 AND s.status = 'open'
+          AND (? IS NULL OR s.cashier_id = ?)
         LIMIT 1
-      ''', [shiftId, branchId]);
+      ''', [shiftId, branchId, cashierUserId, cashierUserId]);
       if (shiftRows.isEmpty) throw StateError('Selected cashier shift is not open for this branch.');
       if (customerId != null) {
         final customers = await txn.query('customers',
