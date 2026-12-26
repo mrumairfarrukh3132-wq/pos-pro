@@ -116,6 +116,37 @@ class BillingRepository {
           'item_name_snapshot': line.item.name, 'qty_milli': line.quantity * 1000,
           'unit_price_minor': line.unitPriceMinor, 'line_total_minor': lineTotal,
         });
+        final recipeRows = await txn.query('recipes',
+          where: 'menu_item_id = ? AND is_active = 1',
+          whereArgs: [line.item.id], limit: 1);
+        if (recipeRows.isNotEmpty) {
+          final recipeId = recipeRows.first['id']! as String;
+          final recipeLines = await txn.query('recipe_lines',
+            where: 'recipe_id = ?', whereArgs: [recipeId]);
+          for (final recipeLine in recipeLines) {
+            final ingredientId = recipeLine['ingredient_id']! as String;
+            final requiredQty = (recipeLine['quantity_milli']! as int) * line.quantity;
+            final stockRows = await txn.query('ingredients',
+              where: 'id = ? AND branch_id = ?', whereArgs: [ingredientId, branchId], limit: 1);
+            if (stockRows.isEmpty) {
+              throw StateError('Recipe ingredient is missing from this branch.');
+            }
+            final availableQty = stockRows.first['current_stock_milli']! as int;
+            if (availableQty < requiredQty) {
+              throw StateError('Insufficient stock for ' + (stockRows.first['name'] as String) +
+                '. Available: ' + availableQty.toString() + ', required: ' + requiredQty.toString());
+            }
+            await txn.update('ingredients',
+              {'current_stock_milli': availableQty - requiredQty},
+              where: 'id = ?', whereArgs: [ingredientId]);
+            await txn.insert('stock_movements', {
+              'id': _uuid.v4(), 'ingredient_id': ingredientId,
+              'movement_type': 'sale_usage', 'quantity_milli': -requiredQty,
+              'unit_cost_minor': 0, 'reference_type': 'bill',
+              'reference_id': billId, 'created_at': now,
+            });
+          }
+        }
       }
       for (final entry in kotItemsByDepartment.entries) {
         final ticketRows = await txn.rawQuery(
