@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
 
@@ -34,21 +35,50 @@ class TablesData {
 }
 
 class TableLayoutGeometry {
-  static bool overlaps({
-    required double x,
-    required double y,
-    required double width,
-    required double height,
-    required double otherX,
-    required double otherY,
-    required double otherWidth,
-    required double otherHeight,
-    double gap = 8,
+  static ({double x, double y}) _halfExtents(double width, double height, double rotation) {
+    final radians = rotation * math.pi / 180;
+    final c = math.cos(radians).abs();
+    final s = math.sin(radians).abs();
+    return (x: (c * width + s * height) / 2, y: (s * width + c * height) / 2);
+  }
+
+  static bool isInsideCanvas({
+    required double x, required double y, required double width,
+    required double height, required double rotation,
+    required double canvasWidth, required double canvasHeight,
   }) {
-    return x < otherX + otherWidth + gap &&
-        x + width + gap > otherX &&
-        y < otherY + otherHeight + gap &&
-        y + height + gap > otherY;
+    final e = _halfExtents(width, height, rotation);
+    final cx = x + width / 2, cy = y + height / 2;
+    return cx - e.x >= 0 && cy - e.y >= 0 &&
+        cx + e.x <= canvasWidth && cy + e.y <= canvasHeight;
+  }
+
+  static List<(double, double)> _axes(double rotation) {
+    final radians = rotation * math.pi / 180;
+    final c = math.cos(radians), s = math.sin(radians);
+    return [(c, s), (-s, c)];
+  }
+
+  static bool overlaps({
+    required double x, required double y, required double width, required double height,
+    required double otherX, required double otherY,
+    required double otherWidth, required double otherHeight,
+    double rotation = 0, double otherRotation = 0, double gap = 8,
+  }) {
+    final a = _axes(rotation), b = _axes(otherRotation);
+    final dx = otherX + otherWidth / 2 - (x + width / 2);
+    final dy = otherY + otherHeight / 2 - (y + height / 2);
+    final ahw = width / 2 + gap / 2, ahh = height / 2 + gap / 2;
+    final bhw = otherWidth / 2 + gap / 2, bhh = otherHeight / 2 + gap / 2;
+    for (final axis in [...a, ...b]) {
+      final distance = (dx * axis.$1 + dy * axis.$2).abs();
+      final ar = ahw * (a[0].$1 * axis.$1 + a[0].$2 * axis.$2).abs() +
+          ahh * (a[1].$1 * axis.$1 + a[1].$2 * axis.$2).abs();
+      final br = bhw * (b[0].$1 * axis.$1 + b[0].$2 * axis.$2).abs() +
+          bhh * (b[1].$1 * axis.$1 + b[1].$2 * axis.$2).abs();
+      if (distance >= ar + br) return false;
+    }
+    return true;
   }
 }
 
@@ -186,8 +216,11 @@ class TablesRepository {
     if (width < 80 || width > 260 || height < 60 || height > 220) {
       throw ArgumentError('Table size is outside the supported range.');
     }
-    if (x < 0 || y < 0 || x + width > canvasWidth || y + height > canvasHeight) {
-      throw ArgumentError('Table ko floor boundary ke andar rakhein.');
+    if (!TableLayoutGeometry.isInsideCanvas(
+      x: x, y: y, width: width, height: height, rotation: rotation,
+      canvasWidth: canvasWidth, canvasHeight: canvasHeight,
+    )) {
+      throw ArgumentError('Rotated table ko floor boundary ke andar rakhein.');
     }
     final rows = await database.raw.query(
       'dining_tables',
@@ -202,6 +235,8 @@ class TablesRepository {
         otherX: otherX, otherY: otherY,
         otherWidth: (row['width'] as num).toDouble(),
         otherHeight: (row['height'] as num).toDouble(),
+        rotation: rotation,
+        otherRotation: (row['rotation'] as num?)?.toDouble() ?? 0,
       )) {
         throw StateError('Tables overlap nahi kar sakte. Doosri jagah choose karein.');
       }

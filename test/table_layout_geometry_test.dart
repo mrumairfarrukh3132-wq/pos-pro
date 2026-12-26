@@ -23,3 +23,21 @@ void main() {
     ), isTrue);
   });
 }
+
+  test('rotated tables use oriented collision geometry', () {
+    expect(TableLayoutGeometry.overlaps(
+      x: 0, y: 0, width: 140, height: 60, rotation: 45,
+      otherX: 90, otherY: 0, otherWidth: 140, otherHeight: 60,
+    ), isTrue);
+  });
+
+  test('rotated table bounds include its full visual footprint', () {
+    expect(TableLayoutGeometry.isInsideCanvas(
+      x: 0, y: 100, width: 140, height: 60, rotation: 45,
+      canvasWidth: 1000, canvasHeight: 700,
+    ), isFalse);
+    expect(TableLayoutGeometry.isInsideCanvas(
+      x: 100, y: 100, width: 140, height: 60, rotation: 45,
+      canvasWidth: 1000, canvasHeight: 700,
+    ), isTrue);
+  });
