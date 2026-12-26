@@ -29,3 +29,16 @@ This audit distinguishes implemented source and automated tests from the CI resu
 
 ## Release rule
 Do not call the release verified until the exact commit's Flutter analysis, full automated tests and Android release APK build all pass. Passing CI does not certify physical printer, Android-device or real-network hardware behavior.
+
+
+## Role-based order taking and QR self-ordering — implementation note
+
+The current Phase 18 branch adds PIN-based staff sessions and role-specific routing:
+- Order Taker / Waiter accounts have `orders.create` and can create table orders that are sent directly to kitchen KOT without a bill.
+- Kitchen accounts have `kot.manage` only. Their navigation is limited to KOT and logout, and KOT progress is forward-only (Pending → Preparing → Ready → Served). Kitchen station administration is a separate permission.
+- Cashiers can settle open waiter and QR orders from Open Orders & Billing, including partial payments. Full settlement completes the order and releases the table when no other open orders remain.
+- A customer QR token is generated per table. The POS can host a local HTTP menu on port 8787 over Wi-Fi/hotspot. The customer device must be on the same local network, and the POS app must remain running.
+- QR orders are table-bound, validated against the live menu and current price, sent to kitchen KOT, and protected by a per-form request ID against accidental duplicate submission. The customer page has no cancel or edit operation and presents the final-order warning in Urdu and English.
+- On an empty branch, sample accounts are created for Owner, Waiters, Kitchen and Cashier. Demo PINs are visible on the login screen only when the demo marker is present. Change these PINs before using the installation for real trading.
+
+These additions still require a fresh CI Analyze/test/release build on the current branch and physical-device validation of local Wi-Fi/hotspot reachability.
