@@ -1,0 +1,155 @@
+import 'dart:convert';
+import 'dart:io';
+
+typedef SyncEventHandler = Future<List<String>> Function(
+  String sourceDeviceId,
+  List<Map<String, Object?>> events,
+);
+
+class SyncTransportServer {
+  SyncTransportServer._(this._server, this.branchId, this.deviceId, this.token);
+  final HttpServer _server;
+  final String branchId;
+  final String deviceId;
+  final String token;
+  bool _closed = false;
+
+  int get port => _server.port;
+  String get address => _server.address.address;
+
+  static Future<SyncTransportServer> start({
+    required String branchId,
+    required String deviceId,
+    required String token,
+    required SyncEventHandler onEvents,
+    InternetAddress? bindAddress,
+    int port = 8787,
+  }) async {
+    if (branchId.trim().isEmpty || deviceId.trim().isEmpty || token.length < 24) {
+      throw ArgumentError('Branch, device aur kam az kam 24-character pairing token zaroori hai.');
+    }
+    final server = await HttpServer.bind(bindAddress ?? InternetAddress.anyIPv4, port);
+    final transport = SyncTransportServer._(server, branchId, deviceId, token);
+    server.listen((request) async {
+      try {
+        if (request.method == 'GET' && request.uri.path == '/health') {
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({
+            'ok': true, 'protocol': 1, 'branchId': branchId, 'deviceId': deviceId,
+          }));
+          await request.response.close();
+          return;
+        }
+        if (request.method != 'POST' || request.uri.path != '/sync/push') {
+          request.response.statusCode = HttpStatus.notFound;
+          await request.response.close();
+          return;
+        }
+        if (request.headers.value(HttpHeaders.authorizationHeader) != 'Bearer $token') {
+          request.response.statusCode = HttpStatus.unauthorized;
+          await request.response.close();
+          return;
+        }
+        final body = await utf8.decoder.bind(request).join();
+        if (body.length > 1024 * 1024) {
+          request.response.statusCode = HttpStatus.requestEntityTooLarge;
+          await request.response.close();
+          return;
+        }
+        final decoded = jsonDecode(body);
+        if (decoded is! Map<String, dynamic> ||
+            decoded['protocol'] != 1 ||
+            decoded['branchId'] != branchId ||
+            decoded['sourceDeviceId'] is! String ||
+            decoded['events'] is! List) {
+          request.response.statusCode = HttpStatus.badRequest;
+          await request.response.close();
+          return;
+        }
+        final source = decoded['sourceDeviceId'] as String;
+        final rawEvents = decoded['events'] as List;
+        if (source.trim().isEmpty || rawEvents.length > 100) {
+          request.response.statusCode = HttpStatus.badRequest;
+          await request.response.close();
+          return;
+        }
+        final events = <Map<String, Object?>>[];
+        for (final value in rawEvents) {
+          if (value is! Map) {
+            request.response.statusCode = HttpStatus.badRequest;
+            await request.response.close();
+            return;
+          }
+          final event = Map<String, Object?>.from(value);
+          if (event['eventUuid'] is! String ||
+              event['aggregateType'] is! String ||
+              event['aggregateId'] is! String ||
+              event['payloadJson'] is! String ||
+              event['createdAt'] is! String) {
+            request.response.statusCode = HttpStatus.badRequest;
+            await request.response.close();
+            return;
+          }
+          jsonDecode(event['payloadJson']! as String);
+          events.add(event);
+        }
+        final accepted = await onEvents(source, events);
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode({'accepted': accepted}));
+        await request.response.close();
+      } catch (_) {
+        if (!request.response.headersSent) request.response.statusCode = HttpStatus.badRequest;
+        await request.response.close();
+      }
+    });
+    return transport;
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _server.close(force: true);
+  }
+}
+
+class SyncTransportClient {
+  const SyncTransportClient();
+
+  Future<List<String>> push({
+    required Uri serverUri,
+    required String token,
+    required String branchId,
+    required String deviceId,
+    required List<Map<String, Object?>> events,
+  }) async {
+    if (serverUri.scheme != 'http' || serverUri.host.isEmpty || token.length < 24) {
+      throw ArgumentError('Valid local HTTP address aur pairing token zaroori hain.');
+    }
+    if (events.length > 100) throw ArgumentError('Ek batch mein maximum 100 events bheje ja sakte hain.');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client.postUrl(serverUri.resolve('/sync/push'));
+      request.headers
+        ..set(HttpHeaders.authorizationHeader, 'Bearer $token')
+        ..contentType = ContentType.json;
+      request.write(jsonEncode({
+        'protocol': 1,
+        'branchId': branchId,
+        'sourceDeviceId': deviceId,
+        'events': events,
+      }));
+      final response = await request.close().timeout(const Duration(seconds: 15));
+      final responseText = await utf8.decoder.bind(response).join();
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('Sync server ne HTTP ${response.statusCode} return kiya.');
+      }
+      final decoded = jsonDecode(responseText);
+      if (decoded is! Map || decoded['accepted'] is! List) {
+        throw const FormatException('Sync server ka response valid nahi.');
+      }
+      return (decoded['accepted'] as List).whereType<String>().toList();
+    } finally {
+      client.close(force: true);
+    }
+  }
+}

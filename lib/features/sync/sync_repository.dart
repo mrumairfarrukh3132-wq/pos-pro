@@ -79,6 +79,33 @@ class SyncRepository {
     });
   }
 
+  Future<List<String>> acceptTransportEvents(
+    String sourceDeviceId,
+    List<Map<String, Object?>> events,
+  ) async {
+    if (sourceDeviceId.trim().isEmpty) throw ArgumentError('Source device missing hai.');
+    final accepted = <String>[];
+    await database.transaction((txn) async {
+      for (final event in events) {
+        final eventUuid = event['eventUuid'] as String;
+        final seen = await txn.query('sync_inbox', where: 'event_uuid=?', whereArgs: [eventUuid], limit: 1);
+        if (seen.isNotEmpty) {
+          accepted.add(eventUuid);
+          continue;
+        }
+        await txn.insert('sync_inbox', {
+          'id': _uuid.v4(),
+          'event_uuid': eventUuid,
+          'source_device_id': sourceDeviceId,
+          'received_at': DateTime.now().toUtc().toIso8601String(),
+          'result': 'transport_received',
+        });
+        accepted.add(eventUuid);
+      }
+    });
+    return accepted;
+  }
+
   Future<List<Map<String, Object?>>> conflicts() => database.raw.query('sync_conflicts', where: 'status=?', whereArgs: ['open'], orderBy: 'rowid DESC');
 
   Future<void> resolveConflict(String conflictId, {required bool useRemote}) async {
