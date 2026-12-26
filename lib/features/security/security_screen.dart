@@ -56,7 +56,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
    padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,children:[
     Text((role['name'] as String)+' permissions',style:Theme.of(ctx).textTheme.titleLarge),
     Flexible(child:ListView(shrinkWrap:true,children:items.map((p)=>SwitchListTile(
-     title:Text(p['description'] as String???p['code'] as String),subtitle:Text(p['code'] as String),value:(p['enabled'] as int)==1,
+     title:Text(p['description'] as String? ?? p['code'] as String),subtitle:Text(p['code'] as String),value:(p['enabled'] as int)==1,
      onChanged:busy?null:(v)async{try{await repo!.setPermission(role['id'] as String,p['id'] as String,v);ss(()=>p['enabled']=v?1:0);}
       catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
     )).toList())),
