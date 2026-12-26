@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../settings/restaurant_profile_provider.dart';
+import 'backup_database_service.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
@@ -57,29 +58,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final tempDir = await getTemporaryDirectory();
     final candidate = File(p.join(tempDir.path, 'pos_pro_restore_candidate.db'));
     await candidate.writeAsBytes(bytes, flush: true);
-    final checkDb = await openDatabase(candidate.path, readOnly: true);
-    try {
-      final integrity = await checkDb.rawQuery('PRAGMA integrity_check');
-      if (integrity.isEmpty || integrity.first.values.first != 'ok') {
-        throw const FormatException('Backup database integrity check fail ho gaya.');
-      }
-      final versionRows = await checkDb.rawQuery('PRAGMA user_version');
-      final version = (versionRows.first.values.first as num).toInt();
-      if (version < 1 || version > PosDatabase.schemaVersion) {
-        throw FormatException('Unsupported backup schema version: $version');
-      }
-      final tables = await checkDb.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type='table'",
-      );
-      final names = tables.map((row) => row['name'] as String).toSet();
-      for (final required in ['businesses', 'branches', 'bills', 'dining_tables']) {
-        if (!names.contains(required)) {
-          throw FormatException('Backup mein required table missing hai: $required');
-        }
-      }
-    } finally {
-      await checkDb.close();
-    }
+    await BackupDatabaseService.validate(candidate);
     return candidate;
   }
 
@@ -114,30 +93,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       final candidate = await _validatedBackup(result.files.single);
       final currentDb = await ref.read(posDatabaseProvider.future);
       final targetPath = currentDb.path;
-      final rollback = File('$targetPath.restore-rollback');
       await currentDb.raw.execute('PRAGMA wal_checkpoint(FULL)');
       await currentDb.close();
-      final currentFile = File(targetPath);
-      if (await currentFile.exists()) await currentFile.copy(rollback.path);
-      for (final suffix in ['-wal', '-shm']) {
-        final sidecar = File('$targetPath$suffix');
-        if (await sidecar.exists()) await sidecar.delete();
-      }
-      try {
-        await candidate.copy(targetPath);
-        await PosDatabase.open();
-        if (await rollback.exists()) await rollback.delete();
-      } catch (_) {
-        if (await rollback.exists()) {
-          for (final suffix in ['-wal', '-shm']) {
-            final sidecar = File('$targetPath$suffix');
-            if (await sidecar.exists()) await sidecar.delete();
-          }
-          await rollback.copy(targetPath);
-          await PosDatabase.open();
-        }
-        rethrow;
-      }
+      await BackupDatabaseService.restore(
+        candidate: candidate,
+        targetPath: targetPath,
+        reopen: () async { await PosDatabase.open(); },
+      );
       ref.invalidate(posDatabaseProvider);
       ref.invalidate(restaurantProfileProvider);
       await ref.read(posDatabaseProvider.future);

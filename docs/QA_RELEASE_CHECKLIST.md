@@ -4,7 +4,7 @@
 - [ ] Flutter analyze passes on the release commit.
 - [ ] Full Flutter test suite passes on the release commit.
 - [ ] Android release APK builds and is uploaded from that exact commit.
-- [x] Integer-paisa billing calculations and shift cash calculator have regression coverage.
+- [x] Integer-paisa billing calculations, shift cash calculator and full checkout-to-payment/KOT/stock reconciliation have regression coverage.
 - [x] Sync transport validates event identity, payload shape, batch duplicates and branch identity.
 - [x] Sync repository integration tests cover order/bill apply, idempotent retry, conflict resolution and cross-branch rejection.
 - [x] Backup integration tests cover valid restore, corrupt backup rejection and rollback after reopen failure.

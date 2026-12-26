@@ -12,7 +12,7 @@ This audit distinguishes implemented source and automated tests from the CI resu
 - Extracted ordered schema migrations and added a v1-to-v5 migration regression test.
 - Added salted PIN hash verification regression tests.
 - Fixed the dashboard widget lifecycle issue: Riverpod invalidation no longer runs from `initState`.
-- Existing integer-paisa billing and shift-cash tests remain part of the regression suite; additional checkout and cart arithmetic boundary tests are present.
+- Added an end-to-end checkout regression test covering integer-paisa total, full payment, KOT creation, recipe stock deduction and the transactional sync outbox. Existing billing and shift-cash calculation tests remain part of the suite.
 
 ## Important sync safeguards and limits
 - Sync is for devices operating against the same branch identity. Cross-branch payloads are rejected.
