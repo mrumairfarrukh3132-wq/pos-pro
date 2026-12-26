@@ -39,7 +39,9 @@ class _AppEntryScreenState extends ConsumerState<AppEntryScreen> {
         context.go('/login');
         return;
       }
-      final roles = (rows.first['roles'] as String? ?? '').toLowerCase();
+      final rolesText = rows.first['roles'] as String? ?? '';
+      await PosSessionStore.signIn(userId, roles: rolesText);
+      final roles = rolesText.toLowerCase();
       if (roles.contains('kitchen')) {
         context.go('/kot');
       } else if (roles.contains('order taker') || roles.contains('waiter')) {
