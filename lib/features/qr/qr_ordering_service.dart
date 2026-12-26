@@ -39,7 +39,7 @@ class QrOrderingService {
       int rank(String value) {
         if (value.startsWith('192.168.')) return 0;
         if (value.startsWith('10.')) return 1;
-        if (RegExp(r'^172\\.(1[6-9]|2[0-9]|3[0-1])\\.').hasMatch(value)) return 2;
+        if (RegExp(r'^172\.(1[6-9]|2[0-9]|3[0-1])\.').hasMatch(value)) return 2;
         return 3;
       }
       return rank(a.address).compareTo(rank(b.address));
