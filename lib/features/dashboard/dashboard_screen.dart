@@ -1,37 +1,212 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 class DashboardScreen extends StatelessWidget {
- const DashboardScreen({super.key});
- @override Widget build(BuildContext context){
-  final fg=Theme.of(context).colorScheme.onSurface;
-  return Scaffold(appBar:AppBar(title:const Row(children:[Icon(Icons.point_of_sale_rounded,color:Color(0xFF6C63FF)),SizedBox(width:10),Text('POS PRO',style:TextStyle(fontWeight:FontWeight.w800))]),actions:[IconButton(tooltip:'Settings',onPressed:()=>context.go('/settings'),icon:const Icon(Icons.settings_outlined))]),
-   body:SafeArea(child:ListView(padding:const EdgeInsets.all(18),children:[
-    Text('Restaurant overview',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),const SizedBox(height:5),Text('Your business at a glance',style:TextStyle(color:fg.withValues(alpha:.65))),const SizedBox(height:20),
-    const Wrap(spacing:12,runSpacing:12,children:[_MetricCard(title:'Today sales',value:'Rs 0',icon:Icons.payments_outlined),_MetricCard(title:'Orders',value:'0',icon:Icons.receipt_long_outlined),_MetricCard(title:'Running orders',value:'0',icon:Icons.hourglass_top_rounded),_MetricCard(title:'Open tables',value:'0',icon:Icons.table_restaurant_outlined)]),
-    const SizedBox(height:22),Text('Quick actions',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),const SizedBox(height:12),
-    _ActionTile(icon:Icons.restaurant_menu,title:'Menu management',subtitle:'Categories, items, prices and availability',onTap:()=>context.go('/menu')),
-    _ActionTile(icon:Icons.add_shopping_cart,title:'New sale',subtitle:'Start a customer bill',onTap:()=>context.go('/billing')),
-    _ActionTile(icon:Icons.kitchen,title:'Kitchen orders',subtitle:'View and manage KOT tickets',onTap:()=>context.go('/kot')),
-    _ActionTile(icon:Icons.soup_kitchen_outlined,title:'Kitchen departments',subtitle:'Manage BBQ, Chinese, Drinks and other stations',onTap:()=>context.go('/kitchen-departments')),
-    _ActionTile(icon:Icons.print_outlined,title:'Printers & receipts',subtitle:'Bluetooth, USB, Wi-Fi printers and test print',onTap:()=>context.go('/printers')),
-    _ActionTile(icon:Icons.table_bar,title:'Tables & halls',subtitle:'Manage halls, tables, seating and status',onTap:()=>context.go('/tables')),
-    _ActionTile(icon:Icons.point_of_sale,title:'Cash drawer & shifts',subtitle:'Open or close a cashier shift',onTap:()=>context.go('/shifts')),
-    _ActionTile(icon:Icons.bar_chart_rounded,title:'Sales reports',subtitle:'Daily sales, payments, discounts and bills',onTap:()=>context.go('/reports')),
-    _ActionTile(icon:Icons.inventory_2_outlined,title:'Inventory & expenses',subtitle:'Ingredients, recipes, suppliers, purchases and wastage',onTap:()=>context.go('/inventory')),
-    _ActionTile(icon:Icons.people_alt_outlined,title:'Customers & loyalty',subtitle:'Customer directory, visit history and reward points',onTap:()=>context.go('/customers')),
-    _ActionTile(icon:Icons.admin_panel_settings_outlined,title:'Users, roles & security',subtitle:'Staff accounts, role permissions and audit history',onTap:()=>context.go('/security')),
-    _ActionTile(icon:Icons.sync_alt,title:'Branches & device sync',subtitle:'Manage branches, register POS and kitchen devices',onTap:()=>context.go('/sync')),
-    const SizedBox(height:12),Text('Offline-first • Secure • Built for restaurants',textAlign:TextAlign.center,style:TextStyle(color:fg.withValues(alpha:.55),fontSize:12)),
-   ])));
- }
+  const DashboardScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .62);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Row(children: [
+          _BrandMark(size: 34),
+          SizedBox(width: 10),
+          Text('POS PRO'),
+        ]),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: () => context.go('/settings'),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+      body: SafeArea(
+        child: LayoutBuilder(builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 700;
+          final columns = wide ? 3 : 2;
+          return ListView(
+            padding: EdgeInsets.fromLTRB(wide ? 28 : 18, 12, wide ? 28 : 18, 28),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF7168F7), Color(0xFF4941B9), Color(0xFF29245F)],
+                  ),
+                  borderRadius: BorderRadius.circular(26),
+                  boxShadow: [BoxShadow(color: const Color(0xFF6258E8).withValues(alpha: .22), blurRadius: 24, offset: const Offset(0, 12))],
+                ),
+                child: Stack(children: [
+                  Positioned(right: -12, top: -16, child: Icon(Icons.point_of_sale_rounded, size: 118, color: Colors.white.withValues(alpha: .09))),
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(30)),
+                      child: const Text('RESTAURANT MANAGEMENT', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                    ),
+                    const SizedBox(height: 17),
+                    const Text('Your business,\none smart dashboard.', style: TextStyle(color: Colors.white, fontSize: 25, height: 1.13, fontWeight: FontWeight.w800, letterSpacing: -.6)),
+                    const SizedBox(height: 9),
+                    Text('Manage sales, kitchen, inventory and your team.', style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 12)),
+                    const SizedBox(height: 18),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF5147D9), padding: const EdgeInsets.symmetric(horizontal: 16)),
+                      onPressed: () => context.go('/billing'),
+                      icon: const Icon(Icons.add_rounded, size: 19),
+                      label: const Text('New sale'),
+                    ),
+                  ]),
+                ]),
+              ),
+              const SizedBox(height: 25),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text('Today at a glance', style: Theme.of(context).textTheme.titleLarge),
+                Text('LIVE OVERVIEW', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              ]),
+              const SizedBox(height: 12),
+              GridView.count(
+                crossAxisCount: columns,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 11,
+                mainAxisSpacing: 11,
+                childAspectRatio: wide ? 2.05 : 1.62,
+                children: const [
+                  _MetricCard(title: 'Today sales', value: 'Rs 0', icon: Icons.payments_outlined, tint: Color(0xFF35C9A5)),
+                  _MetricCard(title: 'Orders', value: '0', icon: Icons.receipt_long_outlined, tint: Color(0xFF7C72FF)),
+                  _MetricCard(title: 'Running orders', value: '0', icon: Icons.hourglass_top_rounded, tint: Color(0xFFFFB454)),
+                  _MetricCard(title: 'Open tables', value: '0', icon: Icons.table_restaurant_outlined, tint: Color(0xFF55A8F5)),
+                ],
+              ),
+              const SizedBox(height: 26),
+              Text('Operations', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text('Everything you need to run the restaurant.', style: TextStyle(color: muted, fontSize: 12)),
+              const SizedBox(height: 13),
+              GridView.count(
+                crossAxisCount: wide ? 3 : 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 11,
+                mainAxisSpacing: 11,
+                childAspectRatio: wide ? 1.8 : 1.35,
+                children: [
+                  _ActionCard(icon: Icons.restaurant_menu_rounded, title: 'Menu', subtitle: 'Items & prices', onTap: () => context.go('/menu')),
+                  _ActionCard(icon: Icons.add_shopping_cart_rounded, title: 'New sale', subtitle: 'Create a bill', onTap: () => context.go('/billing')),
+                  _ActionCard(icon: Icons.soup_kitchen_rounded, title: 'Kitchen orders', subtitle: 'KOT & preparation', onTap: () => context.go('/kot')),
+                  _ActionCard(icon: Icons.table_bar_rounded, title: 'Tables & halls', subtitle: 'Seating & status', onTap: () => context.go('/tables')),
+                  _ActionCard(icon: Icons.print_rounded, title: 'Printers', subtitle: 'Receipts & devices', onTap: () => context.go('/printers')),
+                  _ActionCard(icon: Icons.point_of_sale_rounded, title: 'Cash & shifts', subtitle: 'Cashier operations', onTap: () => context.go('/shifts')),
+                  _ActionCard(icon: Icons.bar_chart_rounded, title: 'Reports', subtitle: 'Sales performance', onTap: () => context.go('/reports')),
+                  _ActionCard(icon: Icons.inventory_2_rounded, title: 'Inventory', subtitle: 'Stock & expenses', onTap: () => context.go('/inventory')),
+                  _ActionCard(icon: Icons.people_alt_rounded, title: 'Customers', subtitle: 'History & loyalty', onTap: () => context.go('/customers')),
+                  _ActionCard(icon: Icons.admin_panel_settings_rounded, title: 'Team & security', subtitle: 'Roles & permissions', onTap: () => context.go('/security')),
+                  _ActionCard(icon: Icons.account_tree_rounded, title: 'Branches & sync', subtitle: 'Devices & branches', onTap: () => context.go('/sync')),
+                  _ActionCard(icon: Icons.tune_rounded, title: 'Settings', subtitle: 'Restaurant profile', onTap: () => context.go('/settings')),
+                  _ActionCard(icon: Icons.soup_kitchen_outlined, title: 'Kitchen stations', subtitle: 'Departments', onTap: () => context.go('/kitchen-departments')),
+                ],
+              ),
+              const SizedBox(height: 22),
+              Center(child: Text('POS PRO  •  Offline-first restaurant management', style: TextStyle(color: muted, fontSize: 10))),
+              if (!isDark) const SizedBox(height: 4),
+            ],
+          );
+        }),
+      ),
+    );
+  }
 }
-class _MetricCard extends StatelessWidget {
- const _MetricCard({required this.title,required this.value,required this.icon});
- final String title,value;final IconData icon;
- @override Widget build(BuildContext context)=>SizedBox(width:160,child:Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,color:const Color(0xFF6C63FF)),const SizedBox(height:14),Text(value,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),const SizedBox(height:4),Text(title,style:Theme.of(context).textTheme.bodySmall)]))));
+
+class _BrandMark extends StatelessWidget {
+  const _BrandMark({required this.size});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size, height: size,
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(colors: [Color(0xFF8A82FF), Color(0xFF5147D9)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: const Icon(Icons.point_of_sale_rounded, color: Colors.white, size: 20),
+  );
 }
-class _ActionTile extends StatelessWidget {
- const _ActionTile({required this.icon,required this.title,required this.subtitle,this.onTap});
- final IconData icon;final String title,subtitle;final VoidCallback? onTap;
- @override Widget build(BuildContext context)=>Card(child:ListTile(leading:CircleAvatar(backgroundColor:const Color(0xFF6C63FF).withValues(alpha:.14),child:Icon(icon,color:const Color(0xFF6C63FF))),title:Text(title,style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Text(subtitle),trailing:const Icon(Icons.chevron_right_rounded),onTap:onTap));
+
+class _MetricCard extends StatefulWidget {
+  const _MetricCard({required this.title, required this.value, required this.icon, required this.tint});
+  final String title, value;
+  final IconData icon;
+  final Color tint;
+  @override
+  State<_MetricCard> createState() => _MetricCardState();
+}
+
+class _MetricCardState extends State<_MetricCard> {
+  bool _visible = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) setState(() => _visible = true); });
+  }
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    opacity: _visible ? 1 : 0,
+    duration: const Duration(milliseconds: 420),
+    curve: Curves.easeOut,
+    child: AnimatedSlide(
+      offset: _visible ? Offset.zero : const Offset(0, .08),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      child: Card(child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Container(width: 34, height: 34, decoration: BoxDecoration(color: widget.tint.withValues(alpha: .13), borderRadius: BorderRadius.circular(11)), child: Icon(widget.icon, color: widget.tint, size: 19)),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.value, maxLines: 1, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10)),
+          ]),
+        ]),
+      )),
+    ),
+  );
+}
+
+class _ActionCard extends StatefulWidget {
+  const _ActionCard({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  final IconData icon;
+  final String title, subtitle;
+  final VoidCallback onTap;
+  @override
+  State<_ActionCard> createState() => _ActionCardState();
+}
+
+class _ActionCardState extends State<_ActionCard> {
+  bool _pressed = false;
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: _pressed ? .97 : 1,
+    duration: const Duration(milliseconds: 120),
+    child: Card(child: InkWell(
+      borderRadius: BorderRadius.circular(22),
+      onTap: widget.onTap,
+      onHighlightChanged: (value) => setState(() => _pressed = value),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Container(width: 37, height: 37, decoration: BoxDecoration(color: const Color(0xFF756BFF).withValues(alpha: .13), borderRadius: BorderRadius.circular(12)), child: Icon(widget.icon, color: const Color(0xFF887FFF), size: 20)),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+            const SizedBox(height: 3),
+            Text(widget.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .58), fontSize: 10)),
+          ]),
+        ]),
+      ),
+    )),
+  );
 }
