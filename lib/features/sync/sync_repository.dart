@@ -146,7 +146,9 @@ class SyncRepository {
           limit: 1,
         );
         if (seen.isNotEmpty) {
-          accepted.add(eventUuid);
+          // A transport receipt is not a business-level acknowledgement.
+          // Keep the sender's outbox pending until a domain handler applies it.
+          if (seen.first['result'] == 'applied') accepted.add(eventUuid);
           continue;
         }
         await txn.insert('sync_inbox', {
@@ -154,9 +156,10 @@ class SyncRepository {
           'event_uuid': eventUuid,
           'source_device_id': sourceDeviceId,
           'received_at': DateTime.now().toUtc().toIso8601String(),
-          'result': 'transport_received',
+          'result': 'pending_domain_apply',
         });
-        accepted.add(eventUuid);
+        // Do not acknowledge this event yet. The current build deliberately
+        // retains it for later application rather than risking silent data loss.
       }
     });
     return accepted;
