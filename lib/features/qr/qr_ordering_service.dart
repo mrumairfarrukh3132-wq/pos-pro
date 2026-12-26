@@ -261,6 +261,14 @@ class QrOrderingService {
         aggregateId: orderId,
         tables: {
           'orders': await txn.query('orders', where: 'id=?', whereArgs: [orderId]),
+          'menu_items': await txn.query('menu_items',
+            where: 'id IN (SELECT menu_item_id FROM order_items WHERE order_id=?)',
+            whereArgs: [orderId]),
+          'categories': await txn.rawQuery(
+            'SELECT DISTINCT c.* FROM categories c JOIN menu_items m ON m.category_id=c.id JOIN order_items oi ON oi.menu_item_id=m.id WHERE oi.order_id=?',
+            [orderId]),
+          'kitchen_departments': await txn.query('kitchen_departments',
+            where: 'branch_id=?', whereArgs: [branchId]),
           'order_items': await txn.query('order_items', where: 'order_id=?', whereArgs: [orderId]),
           'kot_tickets': await txn.query('kot_tickets', where: 'order_id=?', whereArgs: [orderId]),
           'kot_items': [
