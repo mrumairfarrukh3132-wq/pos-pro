@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/security/session_store.dart';
 
 class PosMenuButton extends StatelessWidget {
   const PosMenuButton({super.key});
@@ -55,7 +56,17 @@ class PosNavigationDrawer extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: PosSessionStore.roles(),
+    builder: (context, roleSnapshot) {
+    final role = (roleSnapshot.data ?? '').toLowerCase();
+    final kitchenOnly = role.contains('kitchen');
+    final orderTakerOnly = role.contains('order taker') || role.contains('waiter');
+    final groups = kitchenOnly
+      ? const [_PosNavGroup('KITCHEN', [_PosNavItem('Kitchen orders (KOT)', Icons.soup_kitchen_rounded, '/kot')])]
+      : orderTakerOnly
+        ? const [_PosNavGroup('ORDER TAKING', [_PosNavItem('Take order', Icons.add_shopping_cart_rounded, '/order-entry'), _PosNavItem('My account & PIN', Icons.person_outline_rounded, '/account')])]
+        : _groups;
     final current = GoRouterState.of(context).uri.path;
     final colors = Theme.of(context).colorScheme;
     return Drawer(
@@ -109,7 +120,7 @@ class PosNavigationDrawer extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
                 children: [
-                  for (final group in _groups) ...[
+                  for (final group in groups) ...[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 16, 12, 7),
                       child: Text(
@@ -143,6 +154,14 @@ class PosNavigationDrawer extends StatelessWidget {
                 ],
               ),
             ),
+            ListTile(
+              leading: const Icon(Icons.logout_rounded),
+              title: const Text('Logout'),
+              onTap: () async {
+                await PosSessionStore.signOut();
+                if (context.mounted) context.go('/login');
+              },
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
               child: Row(
@@ -157,7 +176,8 @@ class PosNavigationDrawer extends StatelessWidget {
         ),
       ),
     );
-  }
+    },
+  );
 }
 
 class PosBottomNavigationBar extends StatelessWidget {
@@ -166,30 +186,50 @@ class PosBottomNavigationBar extends StatelessWidget {
   static const _routes = ['/', '/billing', '/kot', '/tables'];
 
   @override
-  Widget build(BuildContext context) {
-    final current = GoRouterState.of(context).uri.path;
-    final selected = _routes.indexOf(current);
-    return NavigationBar(
-      height: 68,
-      selectedIndex: selected < 0 ? 0 : selected,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      onDestinationSelected: (index) {
-        if (index == 4) {
-          Scaffold.of(context).openDrawer();
-        } else {
-          final route = _routes[index];
-          if (current != route) context.go(route);
-        }
-      },
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
-        NavigationDestination(icon: Icon(Icons.add_shopping_cart_outlined), selectedIcon: Icon(Icons.add_shopping_cart_rounded), label: 'New order'),
-        NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen_rounded), label: 'KOT'),
-        NavigationDestination(icon: Icon(Icons.table_restaurant_outlined), selectedIcon: Icon(Icons.table_restaurant_rounded), label: 'Tables'),
-        NavigationDestination(icon: Icon(Icons.menu_rounded), selectedIcon: Icon(Icons.menu_open_rounded), label: 'Menu'),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: PosSessionStore.roles(),
+    builder: (context, snapshot) {
+      final role = (snapshot.data ?? '').toLowerCase();
+      if (role.contains('kitchen')) {
+        return NavigationBar(
+          height: 64,
+          destinations: const [NavigationDestination(icon: Icon(Icons.soup_kitchen_rounded), label: 'Kitchen KOT')],
+          selectedIndex: 0,
+          onDestinationSelected: (_) => context.go('/kot'),
+        );
+      }
+      if (role.contains('order taker') || role.contains('waiter')) {
+        return NavigationBar(
+          height: 64,
+          destinations: const [NavigationDestination(icon: Icon(Icons.add_shopping_cart_rounded), label: 'Take order')],
+          selectedIndex: 0,
+          onDestinationSelected: (_) => context.go('/order-entry'),
+        );
+      }
+      final current = GoRouterState.of(context).uri.path;
+      final selected = _routes.indexOf(current);
+      return NavigationBar(
+        height: 68,
+        selectedIndex: selected < 0 ? 0 : selected,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        onDestinationSelected: (index) {
+          if (index == 4) {
+            Scaffold.of(context).openDrawer();
+          } else {
+            final route = _routes[index];
+            if (current != route) context.go(route);
+          }
+        },
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.add_shopping_cart_outlined), selectedIcon: Icon(Icons.add_shopping_cart_rounded), label: 'New order'),
+          NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen_rounded), label: 'KOT'),
+          NavigationDestination(icon: Icon(Icons.table_restaurant_outlined), selectedIcon: Icon(Icons.table_restaurant_rounded), label: 'Tables'),
+          NavigationDestination(icon: Icon(Icons.menu_rounded), selectedIcon: Icon(Icons.menu_open_rounded), label: 'Menu'),
+        ],
+      );
+    },
+  );
 }
 
 class PosQuickSearch {
