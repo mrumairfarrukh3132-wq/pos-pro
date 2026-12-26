@@ -1,11 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class DashboardScreen extends StatelessWidget {
+import '../../core/database/database_provider.dart';
+import '../settings/restaurant_profile_provider.dart';
+import 'dashboard_repository.dart';
+
+final dashboardMetricsProvider = FutureProvider<DashboardMetrics>((ref) async {
+  final database = await ref.watch(posDatabaseProvider.future);
+  final profile = await ref.watch(restaurantProfileProvider.future);
+  return DashboardRepository(database).load(profile.branchId, profile.currencyCode);
+});
+
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  @override
+  void initState() {
+    super.initState();
+    ref.invalidate(dashboardMetricsProvider);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final metrics = ref.watch(dashboardMetricsProvider);
+    final data = metrics.asData?.value;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .62);
     return Scaffold(
@@ -16,6 +40,11 @@ class DashboardScreen extends StatelessWidget {
           Text('POS PRO'),
         ]),
         actions: [
+          IconButton(
+            tooltip: 'Refresh dashboard',
+            onPressed: () => ref.invalidate(dashboardMetricsProvider),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           IconButton(
             tooltip: 'Settings',
             onPressed: () => context.go('/settings'),
@@ -78,10 +107,10 @@ class DashboardScreen extends StatelessWidget {
                 mainAxisSpacing: 11,
                 childAspectRatio: wide ? 2.05 : 1.62,
                 children: const [
-                  _MetricCard(title: 'Today sales', value: 'Rs 0', icon: Icons.payments_outlined, tint: Color(0xFF35C9A5)),
-                  _MetricCard(title: 'Orders', value: '0', icon: Icons.receipt_long_outlined, tint: Color(0xFF7C72FF)),
-                  _MetricCard(title: 'Running orders', value: '0', icon: Icons.hourglass_top_rounded, tint: Color(0xFFFFB454)),
-                  _MetricCard(title: 'Open tables', value: '0', icon: Icons.table_restaurant_outlined, tint: Color(0xFF55A8F5)),
+                  _MetricCard(title: 'Today sales', value: data?.formattedSales ?? (metrics.isLoading ? '...' : '—'), icon: Icons.payments_outlined, tint: Color(0xFF35C9A5)),
+                  _MetricCard(title: 'Orders today', value: data?.ordersToday.toString() ?? (metrics.isLoading ? '...' : '—'), icon: Icons.receipt_long_outlined, tint: Color(0xFF7C72FF)),
+                  _MetricCard(title: 'Running orders', value: data?.runningOrders.toString() ?? (metrics.isLoading ? '...' : '—'), icon: Icons.hourglass_top_rounded, tint: Color(0xFFFFB454)),
+                  _MetricCard(title: 'Free tables', value: data?.freeTables.toString() ?? (metrics.isLoading ? '...' : '—'), icon: Icons.table_restaurant_outlined, tint: Color(0xFF55A8F5)),
                 ],
               ),
               const SizedBox(height: 26),
