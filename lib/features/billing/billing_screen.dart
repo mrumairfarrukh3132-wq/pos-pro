@@ -344,7 +344,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         serviceChargeMinor: totals.serviceChargeMinor,
         shiftId: _activeShiftId,
         customerId: _customerId,
-        customerId: _customerId,
       );
       if (!mounted) return;
       setState(() { _saving = false; _cart.clear(); _tableId = null; });
