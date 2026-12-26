@@ -16,6 +16,7 @@ import 'features/inventory/inventory_screen.dart';
 import 'features/customers/customer_screen.dart';
 import 'features/security/security_screen.dart';
 import 'features/security/my_account_screen.dart';
+import 'features/security/order_takers_screen.dart';
 import 'features/security/permission_gate.dart';
 import 'features/sync/sync_screen.dart';
 import 'features/backup/backup_screen.dart';
@@ -61,6 +62,7 @@ class PosProApp extends StatelessWidget {
         GoRoute(path: '/inventory', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'inventory.manage', child: InventoryScreen()))),
         GoRoute(path: '/customers', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'customers.manage', child: CustomerScreen()))),
         GoRoute(path: '/account', pageBuilder: (context, state) => _page(state, const MyAccountScreen())),
+        GoRoute(path: '/order-takers', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'users.manage', child: OrderTakersScreen()))),
         GoRoute(path: '/security', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'users.manage', child: SecurityScreen()))),
       ],
     );
