@@ -2,13 +2,16 @@
 
 Offline-first restaurant point of sale for Android phones and tablets.
 
-## Current delivery status
+## Delivery status
 
-- Phase 13 — Multi-device and branches: **incomplete; end-to-end domain replication and device-pairing validation remain required.**
-- Phase 14 — Premium UI: **in progress; automated analysis/tests passed on the current candidate, release APK build is still being verified.**
-- Phase 15 — QA and release: **started; see [QA and release checklist](docs/QA_RELEASE_CHECKLIST.md).**
+POS PRO is under active completion. The current Phase 18 candidate adds a movable hall floor plan and geometry tests. It is not yet production-complete.
 
-This repository is the source of truth. A phase is not considered complete until its implementation, automated checks, and required manual validation are recorded.
+- Billing, menu, KOT, shifts, reports, inventory, customers, security and printer configuration are present in source; end-to-end regression coverage is still being expanded.
+- Local sync transport is implemented, but received events are not yet applied to business records and outbox producers are not fully connected. Do not rely on it for production replication.
+- Full backup/export and restore workflow remains outstanding.
+- Real printer, phone/tablet and two-device network tests are reserved for owner-side hardware validation.
+
+See [final audit](docs/FINAL_AUDIT.md) and [QA checklist](docs/QA_RELEASE_CHECKLIST.md).
 
 ## Technology
 
@@ -26,11 +29,9 @@ This repository is the source of truth. A phase is not considered complete until
 3. Auditability: financial records are voided/reversed with reasons, not silently deleted.
 4. Historical accuracy: order lines snapshot item names, prices, taxes and discounts.
 5. Shift traceability: every cash movement is linked to a cash drawer and active shift.
-6. Multi-device networking is an optional local-network layer; one-device mode works independently.
+6. Multi-device networking is optional and must not be considered production-ready until domain replication is verified.
 
 ## Development
-
-Install Flutter stable, then run:
 
 ```sh
 flutter pub get
@@ -38,5 +39,3 @@ flutter analyze --no-fatal-infos
 flutter test
 flutter build apk --release
 ```
-
-Database and architecture decisions are documented in `docs/`.

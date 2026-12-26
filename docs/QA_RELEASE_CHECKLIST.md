@@ -1,62 +1,44 @@
 # POS PRO — QA and release checklist
 
-**Status:** Phase 15 started. Items are deliberately left unchecked until evidence is available.
+Status: automated checks run by CI; hardware checks intentionally reserved for the owner. Software blockers remain open until implementation and tests are complete.
 
-## 1. Automated quality gates
+## Automated quality gates
+- [ ] Clean checkout package resolution verified independently.
+- [ ] Flutter analyze passes with no actionable warnings.
+- [ ] Full unit/widget test suite passes on the current candidate.
+- [ ] Migration tests cover every supported schema upgrade.
+- [ ] Financial regression tests cover totals, taxes, discounts, split payments, refunds/voids and rounding.
+- [ ] Integration tests cover order → KOT → payment → inventory → reports.
+- [ ] Role/permission tests cover restricted screens and sensitive actions.
+- [ ] Sync tests cover pairing, branch isolation, duplicate delivery, retries, domain application and conflict resolution.
+- [ ] Backup/export integrity and restore tests pass.
+- [ ] Exact release candidate APK builds and is downloadable.
 
-- [ ] Run `flutter pub get` from a clean checkout.
-- [ ] Run `flutter analyze --no-fatal-infos`; resolve all errors and actionable warnings.
-- [ ] Run the complete `flutter test` suite.
-- [ ] Add and run database migration tests from the earliest supported schema to the current schema.
-- [ ] Add financial regression tests for totals, taxes, discounts, split/partial payments, refunds/voids, rounding and paisa precision.
-- [ ] Add integration tests for the primary order-to-payment-to-KOT workflow.
-- [ ] Add role/permission tests for restricted screens and sensitive actions.
-- [ ] Add multi-device tests for pairing, branch isolation, duplicate delivery, retries, conflict resolution and applying received events to business tables.
-- [ ] Build the Android release APK from the exact release candidate commit.
-- [ ] Confirm the APK artifact exists, has a non-zero size, and can be downloaded.
+## Software completion blockers
+- [ ] Apply accepted sync events to domain business tables transactionally.
+- [ ] Connect outbox producers to all supported domain mutations.
+- [ ] Implement aggregate-aware, auditable conflict resolution.
+- [ ] Implement user-facing database backup/export with integrity checks.
+- [ ] Implement safe restore with schema/version validation and rollback protection.
+- [x] Movable floor-plan canvas with persisted positions, zoom/pan, snapping, bounds and overlap prevention.
+- [ ] Complete floor-plan resize/rotation controls.
+- [ ] Verify dashboard/report financial reconciliation and security boundaries.
 
-## 2. Android device smoke test
-
-- [ ] Install the release APK on a clean Android device.
-- [ ] Launch, close and relaunch; verify local data persists.
-- [ ] Verify phone layout, tablet layout, navigation, keyboard behavior and system back.
-- [ ] Verify light/dark theme, text scaling, contrast, touch targets and reduced-motion behavior.
-- [ ] Verify restaurant branding and settings survive restart.
-- [ ] Complete a real dine-in/takeaway order, edit it, apply discount/tax, accept payment and reopen its bill history.
-- [ ] Verify KOT creation, kitchen status changes, cancellation/void reasons and audit history.
-- [ ] Verify shift opening, cash movements, closing count and variance.
-- [ ] Verify inventory/recipe/expense and customer-balance flows where implemented.
-- [ ] Verify backup and restore on a separate test database.
-
-## 3. Hardware and network validation
-
-- [ ] Print receipts and KOTs on supported 58 mm and 80 mm printers.
-- [ ] Test each implemented Bluetooth, USB and LAN/Wi-Fi printer path with real hardware.
+## Hardware/manual checks — owner will perform
+- [ ] Install APK on Android phone; launch, close and relaunch.
+- [ ] Test responsive phone/tablet layout and accessibility.
+- [ ] Print 58mm and 80mm receipts and KOTs on actual supported printers.
+- [ ] Test Bluetooth, USB and LAN/Wi-Fi printer paths with actual hardware.
 - [ ] Test two Android devices on the same Wi-Fi network.
-- [ ] Repeat the sync test using a phone hotspot.
-- [ ] Verify wrong pairing tokens and branch IDs are rejected.
-- [ ] Verify incoming events are applied exactly once and conflicts have a safe, auditable resolution.
-- [ ] Verify the app remains usable offline when the network disappears mid-operation.
+- [ ] Repeat sync test using a phone hotspot.
+- [ ] Test offline behavior during network interruption.
+- [ ] Verify backup restore on a separate device/database.
 
-## 4. Release readiness
+## Release readiness
+- [ ] Confirm package ID, app name, icon and version.
+- [ ] Confirm signing/distribution configuration; never commit private signing keys.
+- [ ] Review permissions and logs for secrets and personal data.
+- [ ] Tag the verified source commit and publish the matching APK.
+- [ ] Document known limitations and rollback guidance.
 
-- [ ] Confirm application ID, app name, launcher icon and version/build number.
-- [ ] Confirm release signing configuration is suitable for the intended distribution channel; never commit private signing keys.
-- [ ] Review Android permissions and remove permissions that are not needed.
-- [ ] Review logs for secrets, pairing tokens, personal data and payment information.
-- [ ] Prepare a concise install/upgrade guide and known-limitations list.
-- [ ] Record tested device models, Android versions, printer models and test outcomes.
-- [ ] Tag the verified source commit and publish the matching APK artifact.
-- [ ] Keep a rollback copy of the previous verified APK and database backup guidance.
-
-## 5. Known validation blockers at kickoff
-
-- Multi-device sync is not yet proven end-to-end: received events have previously been recorded in the inbox without being applied to domain tables.
-- Shared branch identity and robust device pairing across independently installed databases need verification.
-- Conflict resolution needs to apply a deliberate local/remote resolution, not merely change a status field.
-- Real printer behavior and two-device Wi-Fi/hotspot behavior require physical hardware tests.
-- A successful CI APK build is not the same as a successful installation and real-world smoke test.
-
-## Completion rule
-
-Phase 15 is complete only when all applicable automated gates pass, all feasible Android smoke tests are recorded, hardware/network limitations are explicitly documented, and the exact release APK artifact is verified. Do not mark an unavailable physical test as passed.
+A green CI build is not proof of production readiness. Do not mark physical checks as passed until the owner performs them.
