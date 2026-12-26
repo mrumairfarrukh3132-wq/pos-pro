@@ -48,18 +48,31 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
     final controller = TextEditingController(
       text: item?['display_name'] as String? ?? '',
     );
+    final pin = TextEditingController();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(item == null ? 'Add order taker' : 'Edit order taker'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'Name',
-            hintText: 'e.g. Ali — Waiter',
-          ),
+        title: Text(item == null ? 'Create order taker login' : 'Edit order taker'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Name', hintText: 'e.g. Ali — Waiter'),
+            ),
+            if (item == null) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: pin,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: 'Login PIN (4–6 digits)'),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -76,11 +89,21 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
     if (accepted == true && _repository != null && _branchId != null) {
       setState(() => _busy = true);
       try {
-        await _repository!.saveOrderTaker(
-          id: item?['id'] as String?,
-          branchId: _branchId!,
-          name: controller.text,
-        );
+        if (item == null) {
+          final roles = await _repository!.roles();
+          final orderTakerRoles = roles.where((role) => role['name'] == 'Order Taker').toList();
+          if (orderTakerRoles.isEmpty) throw StateError('Order Taker role setup nahi mila.');
+          await _repository!.addUser(
+            _branchId!, controller.text, pin.text,
+            orderTakerRoles.first['id'] as String,
+          );
+        } else {
+          await _repository!.saveOrderTaker(
+            id: item['id'] as String,
+            branchId: _branchId!,
+            name: controller.text,
+          );
+        }
         await _load();
       } catch (error) {
         if (mounted) {
@@ -93,6 +116,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
       }
     }
     controller.dispose();
+    pin.dispose();
   }
 
   Future<void> _toggle(Map<String, Object?> item) async {
@@ -138,14 +162,14 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _items.isEmpty
-                ? const Center(child: Text('No order takers yet. Add your first one.'))
+                ? const Center(child: Text('No order taker logins yet. Add the first one with a PIN.'))
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: _items.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final item = _items[index];
-                      final active = (item['is_active'] as int? ?? 1) == 1;
+                      final active = (item['is_active'] as int? ?? 1) == 1 && (item['user_active'] as int? ?? 1) == 1;
                       return Card(
                         child: ListTile(
                           leading: CircleAvatar(
