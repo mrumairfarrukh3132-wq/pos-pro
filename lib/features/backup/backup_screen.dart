@@ -105,6 +105,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       await ref.read(posDatabaseProvider.future);
       _setMessage('Backup successfully restore ho gaya. POS PRO data reload kar diya gaya.');
     } catch (error) {
+      if (mounted) {
+        ref.invalidate(posDatabaseProvider);
+        try { await ref.read(posDatabaseProvider.future); } catch (_) {}
+      }
       _setMessage('Restore nahi ho saka: $error');
     } finally {
       if (mounted) setState(() => _busy = false);

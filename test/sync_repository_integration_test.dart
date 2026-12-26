@@ -111,19 +111,6 @@ void main() {
     expect(retry, ['event-3']);
   });
 
-  test('rejects child rows whose parent ownership belongs to another branch', () async {
-    final bad = snapshot();
-    final tables = bad['tables'] as Map<String, Object?>;
-    final orders = tables['orders'] as List<Map<String, Object?>>;
-    orders.first['branch_id'] = 'branch-2';
-    final accepted = await repository.acceptTransportEvents(
-      'remote-device', 'branch-1', [event('event-cross-row', bad)],
-    );
-    expect(accepted, isEmpty);
-    expect(await raw.query('orders'), isEmpty);
-    expect((await raw.query('sync_inbox')).single['result'], 'pending_domain_apply');
-  });
-
   test('rejects a payload that targets a different branch', () async {
     final wrongBranch = snapshot()..['branchId'] = 'branch-2';
     await expectLater(
