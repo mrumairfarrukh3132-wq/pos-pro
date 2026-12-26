@@ -62,7 +62,7 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
         _selectedUserId!, _pin.text,
       );
       if (user == null) throw StateError('PIN ghalat hai ya account inactive hai.');
-      await PosSessionStore.signIn(user['id'] as String);
+      await PosSessionStore.signIn(user['id'] as String, roles: user['roles'] as String? ?? '');
       if (!mounted) return;
       final roles = (user['roles'] as String? ?? '').toLowerCase();
       if (roles.contains('kitchen')) {
