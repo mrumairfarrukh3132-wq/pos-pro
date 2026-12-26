@@ -120,10 +120,18 @@ class ShiftRepository {
       }
       final pinHash = existingPinHash ?? _hashPin(cashierPin);
       if (users.isEmpty) {
+        final priorUsers = await txn.query('users', where: 'branch_id = ?', whereArgs: [branchId], limit: 1);
+        if (priorUsers.isNotEmpty) {
+          throw StateError('Naya cashier pehle Users, roles & security mein create karein.');
+        }
         await txn.insert('users', {
           'id': cashierId, 'branch_id': branchId, 'display_name': name,
           'pin_hash': pinHash, 'is_active': 1, 'created_at': DateTime.now().toUtc().toIso8601String(),
         });
+        final ownerRoles = await txn.query('roles', where: 'name = ?', whereArgs: ['Owner'], limit: 1);
+        if (ownerRoles.isNotEmpty) {
+          await txn.insert('user_roles', {'user_id': cashierId, 'role_id': ownerRoles.first['id']});
+        }
       } else if (existingPinHash == null) {
         await txn.update('users', {'pin_hash': pinHash}, where: 'id = ?', whereArgs: [cashierId]);
       }
