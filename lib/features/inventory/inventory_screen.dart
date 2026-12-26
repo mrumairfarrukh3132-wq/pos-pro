@@ -252,7 +252,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
     )));
     if (ok == true) await run(() async {
       final parsed = <({String ingredientId, int quantityMilli, int unitCostMinor})>[];
-      for (final line in lines.text.split('\\n')) {
+      for (final line in lines.text.split('\n')) {
         if (line.trim().isEmpty) continue;
         final parts = line.split('=');
         if (parts.length != 3) throw const FormatException('Use Ingredient=Quantity=UnitCost on each line.');
