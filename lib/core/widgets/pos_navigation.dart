@@ -61,6 +61,7 @@ class PosNavigationDrawer extends StatelessWidget {
   Widget build(BuildContext context) => FutureBuilder<String>(
     future: PosSessionStore.roles(),
     builder: (context, roleSnapshot) {
+    if (!roleSnapshot.hasData) return const Drawer(child: Center(child: CircularProgressIndicator()));
     final role = (roleSnapshot.data ?? '').toLowerCase();
     final kitchenOnly = role.contains('kitchen');
     final orderTakerOnly = role.contains('order taker') || role.contains('waiter');
@@ -191,6 +192,7 @@ class PosBottomNavigationBar extends StatelessWidget {
   Widget build(BuildContext context) => FutureBuilder<String>(
     future: PosSessionStore.roles(),
     builder: (context, snapshot) {
+      if (!snapshot.hasData) return const SizedBox.shrink();
       final role = (snapshot.data ?? '').toLowerCase();
       if (role.contains('kitchen')) {
         return NavigationBar(
