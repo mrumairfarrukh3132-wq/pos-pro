@@ -1,6 +1,6 @@
 # POS PRO — QA and release checklist
 
-Status: automated checks run by CI; hardware checks intentionally reserved for the owner. Software blockers remain open until implementation and tests are complete.
+Status: hardware checks are reserved for the owner. Software checks remain open until the current commit passes CI and required regression tests.
 
 ## Automated quality gates
 - [ ] Clean checkout package resolution verified independently.
@@ -11,17 +11,18 @@ Status: automated checks run by CI; hardware checks intentionally reserved for t
 - [ ] Integration tests cover order → KOT → payment → inventory → reports.
 - [ ] Role/permission tests cover restricted screens and sensitive actions.
 - [ ] Sync tests cover pairing, branch isolation, duplicate delivery, retries, domain application and conflict resolution.
-- [ ] Backup/export integrity and restore tests pass.
+- [ ] Backup/export integrity and restore integration tests pass.
 - [ ] Exact release candidate APK builds and is downloadable.
 
-## Software completion blockers
+## Software implementation status
 - [ ] Apply accepted sync events to domain business tables transactionally.
 - [ ] Connect outbox producers to all supported domain mutations.
 - [ ] Implement aggregate-aware, auditable conflict resolution.
-- [ ] Implement user-facing database backup/export with integrity checks.
-- [ ] Implement safe restore with schema/version validation and rollback protection.
+- [x] Add user-facing database backup/export with SQLite integrity and schema checks.
+- [x] Add safe restore flow with validation, database reopen and rollback copy.
 - [x] Movable floor-plan canvas with persisted positions, zoom/pan, snapping, bounds and overlap prevention.
-- [ ] Complete floor-plan resize/rotation controls.
+- [x] Table rotate and size adjustment controls.
+- [ ] Verify backup/restore using automated integration tests.
 - [ ] Verify dashboard/report financial reconciliation and security boundaries.
 
 ## Hardware/manual checks — owner will perform
@@ -29,8 +30,8 @@ Status: automated checks run by CI; hardware checks intentionally reserved for t
 - [ ] Test responsive phone/tablet layout and accessibility.
 - [ ] Print 58mm and 80mm receipts and KOTs on actual supported printers.
 - [ ] Test Bluetooth, USB and LAN/Wi-Fi printer paths with actual hardware.
-- [ ] Test two Android devices on the same Wi-Fi network.
-- [ ] Repeat sync test using a phone hotspot.
+- [ ] Test two Android devices on the same Wi-Fi network after domain sync is complete.
+- [ ] Repeat network test using a phone hotspot.
 - [ ] Test offline behavior during network interruption.
 - [ ] Verify backup restore on a separate device/database.
 

@@ -207,12 +207,42 @@ class _TablesScreenState extends ConsumerState<TablesScreen> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 120),
                   onSelected: (value) async {
-                    try { await _repo!.updateStatus(table.id, value); _reload(); }
-                    catch (error) { _message(error.toString()); }
+                    try {
+                      if (value == 'rotate' || value == 'resize' || value == 'shrink') {
+                        await _repo!.updateLayout(
+                          tableId: table.id,
+                          hallId: hallId,
+                          x: table.x,
+                          y: table.y,
+                          width: value == 'resize'
+                              ? (table.width + 20).clamp(80, 260).toDouble()
+                              : value == 'shrink'
+                                  ? (table.width - 20).clamp(80, 260).toDouble()
+                                  : table.width,
+                          height: value == 'resize'
+                              ? (table.height + 10).clamp(60, 220).toDouble()
+                              : value == 'shrink'
+                                  ? (table.height - 10).clamp(60, 220).toDouble()
+                                  : table.height,
+                          rotation: value == 'rotate' ? table.rotation + 90 : table.rotation,
+                        );
+                      } else {
+                        await _repo!.updateStatus(table.id, value);
+                      }
+                      _reload();
+                    } catch (error) {
+                      _message(error.toString());
+                    }
                   },
-                  itemBuilder: (_) => TablesRepository.statuses.map(
-                    (value) => PopupMenuItem(value: value, child: Text(_label(value))),
-                  ).toList(),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'rotate', child: Text('Rotate 90°')),
+                    const PopupMenuItem(value: 'resize', child: Text('Increase size')),
+                    const PopupMenuItem(value: 'shrink', child: Text('Decrease size')),
+                    const PopupMenuDivider(),
+                    ...TablesRepository.statuses.map(
+                      (value) => PopupMenuItem(value: value, child: Text(_label(value))),
+                    ),
+                  ],
                   child: const Icon(Icons.more_horiz, size: 18),
                 ),
               ]),

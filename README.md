@@ -4,11 +4,11 @@ Offline-first restaurant point of sale for Android phones and tablets.
 
 ## Delivery status
 
-POS PRO is under active completion. The current Phase 18 candidate adds a movable hall floor plan and geometry tests. It is not yet production-complete.
+POS PRO is under active completion. Phase 18 adds a movable hall floor plan and local database backup/restore UI. It is not yet production-complete.
 
 - Billing, menu, KOT, shifts, reports, inventory, customers, security and printer configuration are present in source; end-to-end regression coverage is still being expanded.
 - Local sync transport is implemented, but received events are not yet applied to business records and outbox producers are not fully connected. Do not rely on it for production replication.
-- Full backup/export and restore workflow remains outstanding.
+- Backup/export and restore code is implemented with integrity/schema validation and rollback protection; automated and physical restore validation remains open.
 - Real printer, phone/tablet and two-device network tests are reserved for owner-side hardware validation.
 
 See [final audit](docs/FINAL_AUDIT.md) and [QA checklist](docs/QA_RELEASE_CHECKLIST.md).
