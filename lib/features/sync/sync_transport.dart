@@ -98,7 +98,7 @@ class SyncTransportServer {
         request.response.write(jsonEncode({'accepted': accepted}));
         await request.response.close();
       } catch (_) {
-        if (!request.response.headersSent) request.response.statusCode = HttpStatus.badRequest;
+        request.response.statusCode = HttpStatus.badRequest;
         await request.response.close();
       }
     });
