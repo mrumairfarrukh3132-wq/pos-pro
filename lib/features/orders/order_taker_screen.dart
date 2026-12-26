@@ -46,9 +46,9 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
       if (userId == null) throw StateError('Login session expire ho gaya.');
       final menu = await MenuRepository(db).load();
       final tables = await db.raw.rawQuery('''
-        SELECT t.id,t.name,t.capacity,h.name AS hall_name
+        SELECT t.id,t.name,t.capacity,t.status,h.name AS hall_name
         FROM dining_tables t JOIN halls h ON h.id=t.hall_id
-        WHERE h.branch_id=? AND t.status='free'
+        WHERE h.branch_id=? AND t.status!='cleaning'
         ORDER BY h.sort_order,t.name
       ''', [profile.branchId]);
       if (!mounted) return;
@@ -164,7 +164,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
               ),
               items: _tables.map((table) => DropdownMenuItem(
                 value: table['id'] as String,
-                child: Text('${table['hall_name']} • ${table['name']} • ${table['capacity']} seats'),
+                child: Text('${table['hall_name']} • ${table['name']} • ${table['capacity']} seats • ${table['status']}'),
               )).toList(),
               onChanged: _sending ? null : (value) => setState(() => _tableId = value),
             ),
