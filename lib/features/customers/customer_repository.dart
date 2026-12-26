@@ -29,7 +29,6 @@ class CustomerRepository {
     String phone = '', String notes = ''}) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Customer name is required.');
-    final now = DateTime.now().toUtc().toIso8601String();
     if (id == null) {
       await database.raw.insert('customers', {'id': _uuid.v4(), 'branch_id': branchId,
         'name': clean, 'phone': phone.trim().isEmpty ? null : phone.trim(),
