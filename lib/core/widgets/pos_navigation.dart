@@ -46,6 +46,7 @@ class PosNavigationDrawer extends StatelessWidget {
     ]),
     _PosNavGroup('MANAGEMENT & SETTINGS', [
       _PosNavItem('Staff & permissions', Icons.admin_panel_settings_rounded, '/security'),
+      _PosNavItem('Order takers', Icons.badge_outlined, '/order-takers'),
       _PosNavItem('Branches & device sync', Icons.sync_alt_rounded, '/sync'),
       _PosNavItem('Printers', Icons.print_rounded, '/printers'),
       _PosNavItem('Backup & restore', Icons.backup_rounded, '/backup'),
