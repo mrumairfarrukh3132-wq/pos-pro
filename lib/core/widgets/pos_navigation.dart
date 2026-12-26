@@ -27,6 +27,7 @@ class PosNavigationDrawer extends StatelessWidget {
   static const _groups = <_PosNavGroup>[
     _PosNavGroup('OVERVIEW', [
       _PosNavItem('Home', Icons.space_dashboard_rounded, '/'),
+      _PosNavItem('My account & PIN', Icons.person_outline_rounded, '/account'),
     ]),
     _PosNavGroup('SALES & SERVICE', [
       _PosNavItem('New order', Icons.add_shopping_cart_rounded, '/billing'),
