@@ -1,31 +1,31 @@
-# POS PRO — Phase 18 audit snapshot
+# POS PRO — software completion audit
 
-This audit separates source-level completion from CI and hardware validation. No physical printer or second-device test is claimed.
+This audit distinguishes implemented source and automated tests from the CI result and owner-side hardware checks.
 
-## Software implemented in Phase 18
-- Added a zoomable, pannable hall floor-plan canvas using persisted SQLite table geometry.
-- Added drag-to-move with 10-pixel snapping, boundary validation and rectangle overlap prevention.
-- New tables receive initial floor-plan positions; the existing grid view remains available.
-- Added table rotate, increase-size and decrease-size controls with layout validation.
-- Added pure floor-plan geometry regression tests.
-- Added an owner-only Backup & Restore screen reachable from the dashboard.
-- Backup export checkpoints SQLite WAL and saves a local database file.
-- Restore validates SQLite integrity, schema version and required tables before replacing the database; a rollback copy is retained if reopening fails.
-- Added idempotent database close handling for safe restore/reopen.
+## Implemented in this software batch
+- Added SQLite schema v5 with durable inbox payloads so received events can be applied after transport receipt.
+- Incoming supported snapshots are validated against the paired branch and an explicit table allowlist, preflighted for conflicts, and applied in a database transaction.
+- Sender acknowledgements are returned only after domain application. Duplicate event IDs remain idempotent; a previously applied event can be acknowledged on retry.
+- Added supported outbox producers for checkout order/bill/payment/KOT/recipe-stock snapshots, KOT status changes, and inventory ingredient, stock, supplier, purchase, recipe and expense changes.
+- Added conflict review actions: keep the local record or explicitly apply the received snapshot. Remote selection updates the domain rows and marks the inbox event applied; local selection retains the local data and acknowledges the resolved event.
+- Added database backup validation and rollback-safe restore service, with real SQLite integration tests for successful restore, invalid backup rejection and rollback after reopen failure.
+- Extracted ordered schema migrations and added a v1-to-v5 migration regression test.
+- Added salted PIN hash verification regression tests.
+- Fixed the dashboard widget lifecycle issue: Riverpod invalidation no longer runs from `initState`.
+- Existing integer-paisa billing and shift-cash tests remain part of the regression suite; additional checkout and cart arithmetic boundary tests are present.
 
-## Software blockers still open
-- Sync transport receives/stores event envelopes in the inbox; there is no complete, verified domain event application pipeline.
-- Outbox producers are not comprehensively connected to order, bill, KOT, stock, customer and shift mutations.
-- Conflict resolution does not yet apply a selected local/remote domain record.
-- Backup/restore implementation still needs automated integration tests and owner-side restore verification.
-- Full order → KOT → payment → inventory → report integration tests, migration-upgrade tests and authorization regression tests remain required.
-- Floor-plan geometry uses rectangular collision bounds; rotated-table visual bounds and fine-grained resize handles are not yet implemented.
+## Important sync safeguards and limits
+- Sync is for devices operating against the same branch identity. Cross-branch payloads are rejected.
+- The receiver checks foreign-key dependencies; nullable references absent on the receiving device are cleared, while missing required dependencies keep the event pending instead of acknowledging incomplete data.
+- Conflicting records are not silently overwritten. An owner must choose local or received data in the Sync Conflicts section.
+- Supported producers cover the current repository mutation paths listed above. Any future/new business mutation must enqueue its own snapshot in the same transaction.
+- The local-network transport still needs owner-side two-device testing on shared Wi-Fi and hotspot. Automated FFI tests do not prove real device networking.
 
 ## Hardware/manual validation reserved for owner
 - Android install/relaunch and phone/tablet usability.
 - 58/80mm receipt and KOT printing over Bluetooth, USB and LAN/Wi-Fi.
-- Two-device sync over shared Wi-Fi and phone hotspot, after the software sync pipeline is completed.
-- Restore a backup on a separate test device/database.
+- Two-device pairing and sync over shared Wi-Fi and phone hotspot.
+- Restore a backup on a separate physical device.
 
 ## Release rule
-A passing CI run means only the checked source analyzes, automated tests pass and the configured APK build succeeds. It does not certify untested restore behavior, incomplete sync features or any physical hardware test.
+Do not call the release verified until the exact commit's Flutter analysis, full automated tests and Android release APK build all pass. Passing CI does not certify physical printer, Android-device or real-network hardware behavior.

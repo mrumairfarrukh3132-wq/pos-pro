@@ -1,0 +1,43 @@
+import 'package:sqflite/sqflite.dart';
+
+class DatabaseMigrations {
+  static const int latestVersion = 5;
+
+  static Future<void> upgrade(
+    DatabaseExecutor database,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2 && newVersion >= 2) {
+      await database.execute(
+        'ALTER TABLE menu_items ADD COLUMN kitchen_department_id TEXT REFERENCES kitchen_departments(id) ON DELETE SET NULL',
+      );
+    }
+    if (oldVersion < 3 && newVersion >= 3) {
+      await database.execute('''CREATE TABLE printer_profiles (
+        id TEXT PRIMARY KEY,
+        branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        connection_type TEXT NOT NULL CHECK(connection_type IN ('network','bluetooth','ble','usb')),
+        address TEXT NOT NULL,
+        port INTEGER NOT NULL DEFAULT 9100 CHECK(port > 0 AND port <= 65535),
+        usb_platform TEXT,
+        paper_width INTEGER NOT NULL DEFAULT 80 CHECK(paper_width IN (58,80)),
+        document_type TEXT NOT NULL DEFAULT 'both' CHECK(document_type IN ('bill','kot','both')),
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        UNIQUE(branch_id, name)
+      )''');
+    }
+    if (oldVersion < 4 && newVersion >= 4) {
+      await database.execute(
+        'ALTER TABLE kitchen_departments ADD COLUMN printer_profile_id TEXT',
+      );
+    }
+    if (oldVersion < 5 && newVersion >= 5) {
+      await database.execute('ALTER TABLE sync_inbox ADD COLUMN payload_json TEXT');
+      await database.execute('ALTER TABLE sync_inbox ADD COLUMN aggregate_type TEXT');
+      await database.execute('ALTER TABLE sync_inbox ADD COLUMN aggregate_id TEXT');
+    }
+  }
+}

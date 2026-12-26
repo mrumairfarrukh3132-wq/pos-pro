@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
+import '../sync/sync_outbox.dart';
 
 class CartLine {
   CartLine({
@@ -270,6 +271,50 @@ class BillingRepository {
         await txn.update('dining_tables', {'status': 'occupied'},
           where: 'id = ?', whereArgs: [tableId]);
       }
+      final orderItems = await txn.query('order_items', where: 'order_id = ?', whereArgs: [orderId]);
+      final orderItemIds = orderItems.map((row) => row['id']! as String).toList();
+      final modifiers = <Map<String, Object?>>[];
+      for (final itemId in orderItemIds) {
+        modifiers.addAll(await txn.query('order_item_modifiers',
+          where: 'order_item_id = ?', whereArgs: [itemId]));
+      }
+      final tickets = await txn.query('kot_tickets', where: 'order_id = ?', whereArgs: [orderId]);
+      final kotItems = <Map<String, Object?>>[];
+      for (final ticket in tickets) {
+        kotItems.addAll(await txn.query('kot_items',
+          where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]));
+      }
+      final movements = await txn.query('stock_movements',
+        where: "reference_type = 'bill' AND reference_id = ?", whereArgs: [billId]);
+      final ingredientIds = movements.map((row) => row['ingredient_id'] as String).toSet().toList();
+      final ingredients = <Map<String, Object?>>[];
+      for (final ingredientId in ingredientIds) {
+        ingredients.addAll(await txn.query('ingredients',
+          where: 'id = ? AND branch_id = ?', whereArgs: [ingredientId, branchId]));
+      }
+      final tables = <String, List<Map<String, Object?>>>{
+        if (tableId != null) 'halls': await txn.rawQuery('SELECT h.* FROM halls h JOIN dining_tables t ON t.hall_id=h.id WHERE t.id=?', [tableId]),
+        if (tableId != null) 'dining_tables': await txn.query('dining_tables',
+          where: 'id = ?', whereArgs: [tableId]),
+        if (customerId != null) 'customers': await txn.query('customers',
+          where: 'id = ? AND branch_id = ?', whereArgs: [customerId, branchId]),
+        'orders': await txn.query('orders', where: 'id = ?', whereArgs: [orderId]),
+        'order_items': orderItems,
+        'order_item_modifiers': modifiers,
+        'bills': await txn.query('bills', where: 'id = ?', whereArgs: [billId]),
+        'bill_items': await txn.query('bill_items', where: 'bill_id = ?', whereArgs: [billId]),
+        'bill_adjustments': await txn.query('bill_adjustments', where: 'bill_id = ?', whereArgs: [billId]),
+        'payments': await txn.query('payments', where: 'bill_id = ?', whereArgs: [billId]),
+        'kot_tickets': tickets,
+        'kot_items': kotItems,
+        'ingredients': ingredients,
+        'stock_movements': movements,
+        if (customerId != null) 'loyalty_transactions': await txn.query(
+          'loyalty_transactions', where: 'bill_id = ?', whereArgs: [billId]),
+      };
+      await SyncOutbox.enqueue(txn,
+        branchId: branchId, aggregateType: 'order_checkout',
+        aggregateId: orderId, tables: tables);
       return CheckoutResult(billId: billId, orderId: orderId, billNo: billNo, totalMinor: total,
         paidMinor: paymentMinor, status: status);
     });

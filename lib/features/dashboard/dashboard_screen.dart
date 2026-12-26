@@ -21,12 +21,6 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
-  void initState() {
-    super.initState();
-    ref.invalidate(dashboardMetricsProvider);
-  }
-
-  @override
   Widget build(BuildContext context) {
     final metrics = ref.watch(dashboardMetricsProvider);
     final data = metrics.asData?.value;

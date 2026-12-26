@@ -1,16 +1,22 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'database_migrations.dart';
 
 class PosDatabase {
   PosDatabase._(this._db);
+
+  @visibleForTesting
+  PosDatabase.forTesting(Database database) : this._(database);
 
   final Database _db;
   Database get raw => _db;
   String get path => _db.path;
   bool _closed = false;
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
@@ -35,20 +41,7 @@ class PosDatabase {
         await batch.commit(noResult: true);
       },
       onUpgrade: (database, oldVersion, newVersion) async {
-        // Future schema changes must be added as ordered, forward-only migrations.
-        if (oldVersion < 2 && newVersion >= 2) {
-          await database.execute(
-            'ALTER TABLE menu_items ADD COLUMN kitchen_department_id TEXT REFERENCES kitchen_departments(id) ON DELETE SET NULL',
-          );
-        }
-        if (oldVersion < 3 && newVersion >= 3) {
-          await database.execute(_printerProfilesTable);
-        }
-        if (oldVersion < 4 && newVersion >= 4) {
-          await database.execute(
-            'ALTER TABLE kitchen_departments ADD COLUMN printer_profile_id TEXT',
-          );
-        }
+        await DatabaseMigrations.upgrade(database, oldVersion, newVersion);
       },
     );
     return PosDatabase._(db);
@@ -319,7 +312,8 @@ class PosDatabase {
     )''',
     '''CREATE TABLE sync_inbox (
       id TEXT PRIMARY KEY, event_uuid TEXT NOT NULL UNIQUE, source_device_id TEXT NOT NULL,
-      received_at TEXT NOT NULL, result TEXT NOT NULL
+      received_at TEXT NOT NULL, result TEXT NOT NULL,
+      payload_json TEXT, aggregate_type TEXT, aggregate_id TEXT
     )''',
     '''CREATE TABLE sync_conflicts (
       id TEXT PRIMARY KEY, event_uuid TEXT NOT NULL, aggregate_type TEXT NOT NULL,

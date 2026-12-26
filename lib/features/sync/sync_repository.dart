@@ -1,5 +1,8 @@
 import 'dart:convert';
+
+import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../core/database/pos_database.dart';
 import 'sync_transport.dart';
 
@@ -7,6 +10,13 @@ class SyncRepository {
   SyncRepository(this.database);
   final PosDatabase database;
   static const _uuid = Uuid();
+  static const _domainTables = <String>{
+    'menu_items', 'halls', 'orders', 'order_items', 'order_item_modifiers', 'bills', 'bill_items',
+    'bill_adjustments', 'payments', 'kot_tickets', 'kot_items',
+    'ingredients', 'stock_movements', 'purchase_orders', 'purchase_lines',
+    'suppliers', 'expenses', 'expense_categories', 'recipes', 'recipe_lines',
+    'customers', 'loyalty_transactions', 'dining_tables',
+  };
 
   Future<List<Map<String, Object?>>> branches(String businessId) => database.raw.query(
     'branches', where: 'business_id=?', whereArgs: [businessId], orderBy: 'name COLLATE NOCASE');
@@ -67,19 +77,6 @@ class SyncRepository {
     });
   }
 
-  Future<bool> receiveEvent({required String eventUuid, required String sourceDeviceId, required String aggregateType, required String aggregateId, required String localPayload, required String remotePayload}) async {
-    if (eventUuid.trim().isEmpty || sourceDeviceId.trim().isEmpty) throw ArgumentError('Sync event identity missing hai.');
-    return database.transaction((txn) async {
-      final seen = await txn.query('sync_inbox', where: 'event_uuid=?', whereArgs: [eventUuid], limit: 1);
-      if (seen.isNotEmpty) return false;
-      if (localPayload != remotePayload) {
-        await txn.insert('sync_conflicts', {'id': _uuid.v4(), 'event_uuid': eventUuid, 'aggregate_type': aggregateType, 'aggregate_id': aggregateId, 'local_payload': localPayload, 'remote_payload': remotePayload, 'status': 'open'});
-      }
-      await txn.insert('sync_inbox', {'id': _uuid.v4(), 'event_uuid': eventUuid, 'source_device_id': sourceDeviceId, 'received_at': DateTime.now().toUtc().toIso8601String(), 'result': localPayload == remotePayload ? 'duplicate_data' : 'conflict'});
-      return true;
-    });
-  }
-
   Future<List<String>> acceptTransportEvents(
     String sourceDeviceId,
     String branchId,
@@ -88,34 +85,18 @@ class SyncRepository {
     if (sourceDeviceId.trim().isEmpty || branchId.trim().isEmpty) {
       throw ArgumentError('Source device aur branch dono zaroori hain.');
     }
-    final accepted = <String>[];
     await database.transaction((txn) async {
       final source = await txn.query(
-        'devices',
-        columns: ['id'],
-        where: 'id = ? AND branch_id = ?',
-        whereArgs: [sourceDeviceId, branchId],
-        limit: 1,
+        'devices', columns: ['id'],
+        where: 'id = ? AND branch_id = ?', whereArgs: [sourceDeviceId, branchId], limit: 1,
       );
       if (source.isEmpty) {
-        final elsewhere = await txn.query(
-          'devices',
-          columns: ['id'],
-          where: 'id = ?',
-          whereArgs: [sourceDeviceId],
-          limit: 1,
-        );
-        if (elsewhere.isNotEmpty) {
-          throw StateError('Source device is registered to a different branch.');
-        }
-        // The authenticated pairing token proves access to this branch host.
-        // First contact safely enrolls the sender using its stable device ID.
+        final elsewhere = await txn.query('devices', columns: ['id'], where: 'id = ?', whereArgs: [sourceDeviceId], limit: 1);
+        if (elsewhere.isNotEmpty) throw StateError('Source device is registered to a different branch.');
         await txn.insert('devices', {
-          'id': sourceDeviceId,
-          'branch_id': branchId,
+          'id': sourceDeviceId, 'branch_id': branchId,
           'device_name': 'Paired device ${sourceDeviceId.substring(0, 8)}',
-          'device_role': 'pos',
-          'last_seen_at': DateTime.now().toUtc().toIso8601String(),
+          'device_role': 'pos', 'last_seen_at': DateTime.now().toUtc().toIso8601String(),
         });
       }
       final batchIds = <String>{};
@@ -132,37 +113,194 @@ class SyncRepository {
             createdAt is! String || DateTime.tryParse(createdAt) == null) {
           throw const FormatException('Sync event fields are invalid.');
         }
-        if (!batchIds.add(eventUuid)) {
-          throw const FormatException('A sync batch cannot contain duplicate event IDs.');
-        }
+        if (!batchIds.add(eventUuid)) throw const FormatException('A sync batch cannot contain duplicate event IDs.');
         final payload = jsonDecode(payloadJson);
-        if (payload is! Map<String, dynamic>) {
-          throw const FormatException('Sync event payload must be a JSON object.');
+        if (payload is! Map<String, dynamic>) throw const FormatException('Sync event payload must be a JSON object.');
+        if (payload['branchId'] != branchId) throw const FormatException('Sync payload branch does not match the paired branch.');
+        final existing = await txn.query('sync_inbox', where: 'event_uuid = ?', whereArgs: [eventUuid], limit: 1);
+        if (existing.isEmpty) {
+          await txn.insert('sync_inbox', {
+            'id': _uuid.v4(), 'event_uuid': eventUuid, 'source_device_id': sourceDeviceId,
+            'received_at': DateTime.now().toUtc().toIso8601String(),
+            'result': 'pending_domain_apply', 'payload_json': payloadJson,
+            'aggregate_type': aggregateType, 'aggregate_id': aggregateId,
+          });
         }
-        final seen = await txn.query(
-          'sync_inbox',
-          where: 'event_uuid = ?',
-          whereArgs: [eventUuid],
-          limit: 1,
-        );
-        if (seen.isNotEmpty) {
-          // A transport receipt is not a business-level acknowledgement.
-          // Keep the sender's outbox pending until a domain handler applies it.
-          if (seen.first['result'] == 'applied') accepted.add(eventUuid);
-          continue;
-        }
-        await txn.insert('sync_inbox', {
-          'id': _uuid.v4(),
-          'event_uuid': eventUuid,
-          'source_device_id': sourceDeviceId,
-          'received_at': DateTime.now().toUtc().toIso8601String(),
-          'result': 'pending_domain_apply',
-        });
-        // Do not acknowledge this event yet. The current build deliberately
-        // retains it for later application rather than risking silent data loss.
       }
     });
-    return accepted;
+    final applied = await applyPendingEvents(branchId);
+    final batchIds = events.map((e) => e['eventUuid']).whereType<String>().toList();
+    final accepted = <String>{...applied};
+    for (final id in batchIds) {
+      final rows = await database.raw.query('sync_inbox', columns: ['result'],
+        where: 'event_uuid = ?', whereArgs: [id], limit: 1);
+      if (rows.isNotEmpty && rows.first['result'] == 'applied') accepted.add(id);
+    }
+    return accepted.toList();
+  }
+
+  Future<List<String>> applyPendingEvents(String branchId) async {
+    final pendingRows = await database.raw.query(
+      'sync_inbox',
+      where: 'result = ? AND payload_json IS NOT NULL',
+      whereArgs: ['pending_domain_apply'],
+      orderBy: 'received_at',
+    );
+    final applied = <String>[];
+    for (final event in pendingRows) {
+      final eventId = event['event_uuid']! as String;
+      final payload = jsonDecode(event['payload_json']! as String);
+      if (payload is! Map<String, dynamic>) throw const FormatException('Stored sync payload is invalid.');
+      if (payload['branchId'] != branchId) continue;
+      try {
+        await database.transaction((txn) async {
+        final conflict = await _applySnapshot(
+          txn, branchId, payload, allowOverwrite: false,
+        );
+        if (conflict != null) {
+          await txn.insert('sync_conflicts', {
+            'id': _uuid.v4(), 'event_uuid': eventId,
+            'aggregate_type': event['aggregate_type'] ?? 'unknown',
+            'aggregate_id': event['aggregate_id'] ?? eventId,
+            'local_payload': jsonEncode(conflict['local']),
+            'remote_payload': jsonEncode(payload),
+            'status': 'open',
+          });
+          await txn.update('sync_inbox', {'result': 'conflict'}, where: 'event_uuid = ?', whereArgs: [eventId]);
+        } else {
+          await txn.update('sync_inbox', {'result': 'applied'}, where: 'event_uuid = ?', whereArgs: [eventId]);
+          applied.add(eventId);
+        }
+        });
+      } on StateError {
+        // Keep events with missing parent records pending; a later batch may supply them.
+        continue;
+      }
+    }
+    return applied;
+  }
+
+  Future<Map<String, Object?>?> _applySnapshot(
+    Transaction txn,
+    String branchId,
+    Map<String, dynamic> payload, {
+    required bool allowOverwrite,
+  }) async {
+    if (payload['schemaVersion'] != 1 || payload['branchId'] != branchId ||
+        payload['tables'] is! Map) {
+      throw const FormatException('Sync snapshot version/branch invalid hai.');
+    }
+    final tables = Map<String, dynamic>.from(payload['tables'] as Map);
+    final prepared = <String, List<Map<String, Object?>>>{};
+    for (final entry in tables.entries) {
+      if (!_domainTables.contains(entry.key) || entry.value is! List) {
+        throw FormatException('Sync snapshot table not allowed: ${entry.key}');
+      }
+      final rows = <Map<String, Object?>>[];
+      for (final raw in entry.value as List) {
+        if (raw is! Map || raw['id'] is! String || (raw['id'] as String).isEmpty) {
+          throw FormatException('Invalid row in ${entry.key}.');
+        }
+        final row = Map<String, Object?>.from(raw);
+        if (row['branch_id'] != null && row['branch_id'] != branchId) {
+          throw const FormatException('Cross-branch sync row rejected.');
+        }
+        rows.add(row);
+      }
+      prepared[entry.key] = rows;
+    }
+
+    // Preflight all rows before writing anything: conflicts never partially apply a batch.
+    for (final entry in prepared.entries) {
+      for (final row in entry.value) {
+        final local = await txn.query(entry.key, where: 'id = ?', whereArgs: [row['id']], limit: 1);
+        if (local.isNotEmpty && !_sameRow(local.first, row) && !allowOverwrite) {
+          return {'local': local.first, 'remote': row, 'table': entry.key};
+        }
+      }
+    }
+
+    for (final entry in prepared.entries) {
+      for (final original in entry.value) {
+        final row = await _nullMissingOptionalForeignKeys(txn, entry.key, original);
+        final local = await txn.query(entry.key, columns: ['id'], where: 'id = ?', whereArgs: [row['id']], limit: 1);
+        if (local.isEmpty) {
+          await txn.insert(entry.key, row, conflictAlgorithm: ConflictAlgorithm.abort);
+        } else if (allowOverwrite) {
+          row.remove('id');
+          await txn.update(entry.key, row, where: 'id = ?', whereArgs: [original['id']]);
+        }
+      }
+    }
+    return null;
+  }
+
+  bool _sameRow(Map<String, Object?> local, Map<String, Object?> remote) {
+    for (final entry in remote.entries) {
+      if (local[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  Future<Map<String, Object?>> _nullMissingOptionalForeignKeys(
+    Transaction txn,
+    String table,
+    Map<String, Object?> source,
+  ) async {
+    final row = Map<String, Object?>.from(source);
+    final foreignKeys = await txn.rawQuery('PRAGMA foreign_key_list("$table")');
+    final columns = await txn.rawQuery('PRAGMA table_info("$table")');
+    for (final fk in foreignKeys) {
+      final column = fk['from'] as String;
+      final value = row[column];
+      if (value == null) continue;
+      final targetTable = fk['table'] as String;
+      final targetColumn = fk['to'] as String;
+      final found = await txn.query(targetTable, columns: [targetColumn],
+        where: '$targetColumn = ?', whereArgs: [value], limit: 1);
+      if (found.isNotEmpty) continue;
+      final columnInfo = columns.firstWhere((c) => c['name'] == column);
+      if ((columnInfo['notnull'] as int) == 0) {
+        row[column] = null;
+      } else {
+        throw StateError('Sync dependency missing: $table.$column references $targetTable.');
+      }
+    }
+    return row;
+  }
+
+  Future<void> resolveConflict(String conflictId, {required bool useRemote}) async {
+    await database.transaction((txn) async {
+      final rows = await txn.query('sync_conflicts',
+        where: 'id = ? AND status = ?', whereArgs: [conflictId, 'open'], limit: 1);
+      if (rows.isEmpty) throw StateError('Open conflict nahi mila.');
+      final conflict = rows.first;
+      if (useRemote) {
+        final payload = jsonDecode(conflict['remote_payload']! as String);
+        if (payload is! Map<String, dynamic>) throw const FormatException('Conflict remote payload invalid hai.');
+        final targetBranchId = payload['branchId'];
+        if (targetBranchId is! String) throw const FormatException('Conflict branch missing hai.');
+        final branchRows = await txn.query('branches', columns: ['id'], where: 'id = ?', whereArgs: [targetBranchId], limit: 1);
+        if (branchRows.isEmpty) throw StateError('Conflict branch missing hai.');
+        final result = await _applySnapshot(txn, targetBranchId, payload, allowOverwrite: true);
+        if (result != null) throw StateError('Remote conflict apply nahi ho saka.');
+      }
+      await txn.update('sync_inbox', {'result': 'applied'},
+        where: 'event_uuid = ?', whereArgs: [conflict['event_uuid']]);
+      await txn.update('sync_conflicts', {
+        'status': useRemote ? 'resolved_remote' : 'resolved_local',
+        'resolved_at': DateTime.now().toUtc().toIso8601String(),
+      }, where: 'id = ?', whereArgs: [conflictId]);
+    });
+  }
+
+  Future<List<Map<String, Object?>>> conflicts() => database.raw.query('sync_conflicts', where: 'status=?', whereArgs: ['open'], orderBy: 'rowid DESC');
+
+  Future<Map<String, int>> summary(String branchId) async {
+    final devices = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM devices WHERE branch_id=?', [branchId]);
+    final pending = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM sync_outbox o JOIN devices d ON d.id=o.device_id WHERE d.branch_id=? AND o.synced_at IS NULL', [branchId]);
+    final conflicts = await database.raw.rawQuery("SELECT COUNT(*) AS n FROM sync_conflicts WHERE status='open'");
+    return {'devices': devices.first['n']! as int, 'pending': pending.first['n']! as int, 'conflicts': conflicts.first['n']! as int};
   }
 
   Future<List<String>> pushPendingBatch({
@@ -172,33 +310,19 @@ class SyncRepository {
     required String pairingToken,
     int limit = 100,
   }) async {
-    final deviceRows = await database.raw.query(
-      'devices',
-      where: 'id = ? AND branch_id = ?',
-      whereArgs: [deviceId, branchId],
-      limit: 1,
-    );
-    if (deviceRows.isEmpty) {
-      throw StateError('Selected device is not registered in this branch.');
-    }
-
+    final deviceRows = await database.raw.query('devices',
+      where: 'id = ? AND branch_id = ?', whereArgs: [deviceId, branchId], limit: 1);
+    if (deviceRows.isEmpty) throw StateError('Selected device is not registered in this branch.');
     final rows = await pending(deviceId, limit: limit);
     if (rows.isEmpty) return const <String>[];
-
     final events = rows.map((row) => <String, Object?>{
-      'eventUuid': row['event_uuid'],
-      'aggregateType': row['aggregate_type'],
-      'aggregateId': row['aggregate_id'],
-      'payloadJson': row['payload_json'],
+      'eventUuid': row['event_uuid'], 'aggregateType': row['aggregate_type'],
+      'aggregateId': row['aggregate_id'], 'payloadJson': row['payload_json'],
       'createdAt': row['created_at'],
     }).toList(growable: false);
-
     final accepted = await const SyncTransportClient().push(
-      serverUri: serverUri,
-      token: pairingToken,
-      branchId: branchId,
-      deviceId: deviceId,
-      events: events,
+      serverUri: serverUri, token: pairingToken, branchId: branchId,
+      deviceId: deviceId, events: events,
     );
     final sentIds = rows.map((row) => row['event_uuid']! as String).toSet();
     if (accepted.any((id) => !sentIds.contains(id))) {
@@ -206,28 +330,10 @@ class SyncRepository {
     }
     await markSynced(accepted);
     if (accepted.isNotEmpty) {
-      await database.raw.update(
-        'devices',
+      await database.raw.update('devices',
         {'last_seen_at': DateTime.now().toUtc().toIso8601String()},
-        where: 'id = ? AND branch_id = ?',
-        whereArgs: [deviceId, branchId],
-      );
+        where: 'id = ? AND branch_id = ?', whereArgs: [deviceId, branchId]);
     }
     return accepted;
-  }
-
-  Future<List<Map<String, Object?>>> conflicts() => database.raw.query('sync_conflicts', where: 'status=?', whereArgs: ['open'], orderBy: 'rowid DESC');
-
-  Future<void> resolveConflict(String conflictId, {required bool useRemote}) async {
-    final rows = await database.raw.query('sync_conflicts', where: 'id=? AND status=?', whereArgs: [conflictId, 'open'], limit: 1);
-    if (rows.isEmpty) throw StateError('Open conflict nahi mila.');
-    await database.raw.update('sync_conflicts', {'status': useRemote ? 'resolved_remote' : 'resolved_local', 'resolved_at': DateTime.now().toUtc().toIso8601String()}, where: 'id=?', whereArgs: [conflictId]);
-  }
-
-  Future<Map<String, int>> summary(String branchId) async {
-    final devices = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM devices WHERE branch_id=?', [branchId]);
-    final pending = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM sync_outbox o JOIN devices d ON d.id=o.device_id WHERE d.branch_id=? AND o.synced_at IS NULL', [branchId]);
-    final conflicts = await database.raw.rawQuery("SELECT COUNT(*) AS n FROM sync_conflicts WHERE status='open'");
-    return {'devices': devices.first['n']! as int, 'pending': pending.first['n']! as int, 'conflicts': conflicts.first['n']! as int};
   }
 }

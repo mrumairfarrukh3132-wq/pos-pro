@@ -18,6 +18,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
   String? error;
   List<Map<String,Object?>> branches = [];
   List<Map<String,Object?>> devices = [];
+  List<Map<String,Object?>> conflicts = [];
   Map<String,int> totals = {'devices':0,'pending':0,'conflicts':0};
   String? businessId;
   String? branchId;
@@ -34,8 +35,9 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       final bs=await repo.branches(profile.businessId);
       final ds=await repo.devices(profile.branchId);
       final sum=await repo.summary(profile.branchId);
+      final openConflicts=await repo.conflicts();
       if(!mounted)return;
-      setState((){businessId=profile.businessId;branchId=profile.branchId;branches=bs;devices=ds;totals=sum;error=null;});
+      setState((){businessId=profile.businessId;branchId=profile.branchId;branches=bs;devices=ds;totals=sum;conflicts=openConflicts;error=null;});
     } catch(e){if(mounted)setState(()=>error=e.toString());}
   }
   Future<void> run(Future<void> Function(SyncRepository) action) async {
@@ -55,7 +57,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     }
     setState(() => busy = true);
     try {
-      final device = devices.first;
+      final device = devices.firstWhere((d) => d['device_name'] == 'This device', orElse: () => devices.first);
       final random = Random.secure();
       final token = List<int>.generate(32, (_) => random.nextInt(256))
           .map((v) => v.toRadixString(16).padLeft(2, '0')).join();
@@ -104,7 +106,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     }
     final address = TextEditingController();
     final token = TextEditingController();
-    String selectedDevice = devices.first['id']! as String;
+    String selectedDevice = devices.firstWhere((d) => d['device_name'] == 'This device', orElse: () => devices.first)['id']! as String;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
@@ -197,6 +199,35 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       const SizedBox(height:12),
       if(devices.isEmpty) const Card(child:ListTile(title:Text('No devices registered'),subtitle:Text('Add a POS, kitchen or customer display device.'))),
       ...devices.map((d)=>Card(child:ListTile(leading:const Icon(Icons.devices_other),title:Text(d['device_name'] as String),subtitle:Text((d['device_role'] as String).toUpperCase()+' • Last seen: '+(d['last_seen_at'] as String)),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='remove')run((r)=>r.removeDevice(branchId!,d['id'] as String));},itemBuilder:(_)=>const [PopupMenuItem(value:'remove',child:Text('Remove device'))])))),
+      if (conflicts.isNotEmpty) ...[
+        const Divider(height: 28),
+        Text('Sync conflicts', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        ...conflicts.map((conflict) => Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text((conflict['aggregate_type'] ?? 'Record').toString(),
+                style: Theme.of(context).textTheme.titleMedium),
+              Text('Record: ${conflict['aggregate_id']}',
+                style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, children: [
+                OutlinedButton(
+                  onPressed: busy ? null : () => run((r) =>
+                    r.resolveConflict(conflict['id']! as String, useRemote: false)),
+                  child: const Text('Keep this device'),
+                ),
+                FilledButton(
+                  onPressed: busy ? null : () => run((r) =>
+                    r.resolveConflict(conflict['id']! as String, useRemote: true)),
+                  child: const Text('Use received data'),
+                ),
+              ]),
+            ]),
+          ),
+        )),
+      ],
       const SizedBox(height:12),
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text('Local Wi-Fi / hotspot sync',style:Theme.of(context).textTheme.titleMedium),
@@ -213,7 +244,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
         const Divider(),
         OutlinedButton.icon(onPressed:busy?null:sendPendingEvents,icon:const Icon(Icons.sync),label:const Text('Send pending events')),
         const SizedBox(height:6),
-        const Text('Note: is build mein received events inbox mein store hote hain; orders, bills, KOT aur inventory tables par automatic apply abhi implement nahi. Dono devices ko same branch ID aur same Wi-Fi/hotspot par hona zaroori hai.'),
+        const Text('Orders, bills, KOT aur inventory ke supported changes inbox se validate ho kar apply hote hain. Conflicting records manual resolution ke liye pending rehte hain. Dono devices same branch ID aur same Wi-Fi/hotspot par hon.'),
       ]))),
     ])),
   );

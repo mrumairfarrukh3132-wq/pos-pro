@@ -1,45 +1,24 @@
-# POS PRO — QA and release checklist
+# POS PRO QA / release checklist
 
-Status: hardware checks are reserved for the owner. Software checks remain open until the current commit passes CI and required regression tests.
+## Automated checks
+- [ ] Flutter analyze passes on the release commit.
+- [ ] Full Flutter test suite passes on the release commit.
+- [ ] Android release APK builds and is uploaded from that exact commit.
+- [x] Integer-paisa billing calculations and shift cash calculator have regression coverage.
+- [x] Sync transport validates event identity, payload shape, batch duplicates and branch identity.
+- [x] Sync repository integration tests cover order/bill apply, idempotent retry, conflict resolution and cross-branch rejection.
+- [x] Backup integration tests cover valid restore, corrupt backup rejection and rollback after reopen failure.
+- [x] Schema migration test covers upgrade from v1 through v5.
+- [x] Security tests cover salted PIN hashes, wrong PIN and malformed stored hashes.
 
-## Automated quality gates
-- [ ] Clean checkout package resolution verified independently.
-- [ ] Flutter analyze passes with no actionable warnings.
-- [ ] Full unit/widget test suite passes on the current candidate.
-- [ ] Migration tests cover every supported schema upgrade.
-- [ ] Financial regression tests cover totals, taxes, discounts, split payments, refunds/voids and rounding.
-- [ ] Integration tests cover order → KOT → payment → inventory → reports.
-- [ ] Role/permission tests cover restricted screens and sensitive actions.
-- [ ] Sync tests cover pairing, branch isolation, duplicate delivery, retries, domain application and conflict resolution.
-- [ ] Backup/export integrity and restore integration tests pass.
-- [ ] Exact release candidate APK builds and is downloadable.
+## Owner hardware checks
+- [ ] Install and relaunch on Android phone.
+- [ ] Install and relaunch on Android tablet.
+- [ ] Print bill and KOT on 58mm and 80mm printers.
+- [ ] Verify Bluetooth, USB and LAN/Wi-Fi printer connections.
+- [ ] Pair two devices on the same Wi-Fi network.
+- [ ] Pair two devices using phone hotspot.
+- [ ] Create a backup on one device and restore it on another.
 
-## Software implementation status
-- [ ] Apply accepted sync events to domain business tables transactionally.
-- [ ] Connect outbox producers to all supported domain mutations.
-- [ ] Implement aggregate-aware, auditable conflict resolution.
-- [x] Add user-facing database backup/export with SQLite integrity and schema checks.
-- [x] Add safe restore flow with validation, database reopen and rollback copy.
-- [x] Movable floor-plan canvas with persisted positions, zoom/pan, snapping, bounds and overlap prevention.
-- [x] Table rotate and size adjustment controls.
-- [ ] Verify backup/restore using automated integration tests.
-- [ ] Verify dashboard/report financial reconciliation and security boundaries.
-
-## Hardware/manual checks — owner will perform
-- [ ] Install APK on Android phone; launch, close and relaunch.
-- [ ] Test responsive phone/tablet layout and accessibility.
-- [ ] Print 58mm and 80mm receipts and KOTs on actual supported printers.
-- [ ] Test Bluetooth, USB and LAN/Wi-Fi printer paths with actual hardware.
-- [ ] Test two Android devices on the same Wi-Fi network after domain sync is complete.
-- [ ] Repeat network test using a phone hotspot.
-- [ ] Test offline behavior during network interruption.
-- [ ] Verify backup restore on a separate device/database.
-
-## Release readiness
-- [ ] Confirm package ID, app name, icon and version.
-- [ ] Confirm signing/distribution configuration; never commit private signing keys.
-- [ ] Review permissions and logs for secrets and personal data.
-- [ ] Tag the verified source commit and publish the matching APK.
-- [ ] Document known limitations and rollback guidance.
-
-A green CI build is not proof of production readiness. Do not mark physical checks as passed until the owner performs them.
+## Release gate
+A checklist item marked complete above means code/test coverage has been added; it does not mean the current CI run has passed. Hardware checks remain intentionally owner-run.

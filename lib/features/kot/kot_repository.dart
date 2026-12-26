@@ -1,4 +1,5 @@
 import '../../core/database/pos_database.dart';
+import '../sync/sync_outbox.dart';
 
 class KotRepository {
   KotRepository(this.database);
@@ -44,8 +45,22 @@ class KotRepository {
       final rows = await txn.query('kot_tickets',
         columns: ['order_id'], where: 'id = ?', whereArgs: [ticketId], limit: 1);
       if (rows.isNotEmpty) {
+        final orderId = rows.first['order_id']! as String;
         await txn.update('orders', {'updated_at': now},
-          where: 'id = ?', whereArgs: [rows.first['order_id']]);
+          where: 'id = ?', whereArgs: [orderId]);
+        final order = await txn.query('orders', where: 'id = ?', whereArgs: [orderId], limit: 1);
+        final tickets = await txn.query('kot_tickets', where: 'id = ?', whereArgs: [ticketId]);
+        final items = await txn.query('kot_items', where: 'kot_ticket_id = ?', whereArgs: [ticketId]);
+        if (order.isNotEmpty) {
+          await SyncOutbox.enqueue(txn,
+            branchId: order.first['branch_id']! as String,
+            aggregateType: 'kot_ticket', aggregateId: ticketId,
+            tables: {
+              'orders': order,
+              'kot_tickets': tickets,
+              'kot_items': items,
+            });
+        }
       }
     });
   }
