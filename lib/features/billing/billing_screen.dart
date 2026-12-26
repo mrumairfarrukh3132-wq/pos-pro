@@ -37,8 +37,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   String? _activeShiftId;
   List<Map<String,Object?>> _customers=[];
   String? _customerId;
-  List<Map<String,Object?>> _customers=[];
-  String? _customerId;
   final _money = NumberFormat('#,##0.00');
   final _discountController = TextEditingController(text: '0');
   final _taxController = TextEditingController(text: '0');
@@ -69,7 +67,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     _billingRepo ??= BillingRepository(database);
     final menu = await _menuRepo!.load();
     final tables = await _billingRepo!.availableTables(menu.branchId);
-    final customers = await database.raw.query('customers', where:'branch_id = ?', whereArgs:[menu.branchId], orderBy:'name COLLATE NOCASE');
     final customers = await database.raw.query('customers', where:'branch_id = ?', whereArgs:[menu.branchId], orderBy:'name COLLATE NOCASE');
     final drawerRows = await database.raw.query('cash_drawers', where: 'branch_id = ? AND is_active = 1', whereArgs: [menu.branchId], limit: 1);
     String? activeShiftId;

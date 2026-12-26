@@ -32,6 +32,7 @@ class BillingRepository {
     required int taxMinor,
     required int serviceChargeMinor,
     String? shiftId,
+    String? customerId,
   }) async {
     if (cart.isEmpty) throw ArgumentError('Cart is empty.');
     if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
@@ -178,6 +179,22 @@ class BillingRepository {
           'id': _uuid.v4(), 'bill_id': billId, 'shift_id': shiftId, 'method': payment.method,
           'amount_minor': payment.amountMinor, 'status': 'captured', 'received_at': now,
         });
+      }
+      if (customerId != null) {
+        final earnedPoints = total ~/ 10000;
+        if (earnedPoints > 0) {
+          final customerRows = await txn.query('customers',
+            where: 'id = ? AND branch_id = ?', whereArgs: [customerId, branchId], limit: 1);
+          if (customerRows.isEmpty) throw StateError('Selected customer was not found.');
+          final current = customerRows.first['loyalty_points']! as int;
+          await txn.update('customers', {'loyalty_points': current + earnedPoints},
+            where: 'id = ?', whereArgs: [customerId]);
+          await txn.insert('loyalty_transactions', {
+            'id': _uuid.v4(), 'customer_id': customerId, 'bill_id': billId,
+            'points_delta': earnedPoints, 'reason': 'Earned on bill #$billNo',
+            'created_at': now,
+          });
+        }
       }
       if (customerId != null) {
         final earnedPoints = total ~/ 10000;
