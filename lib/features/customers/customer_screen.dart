@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/database/database_provider.dart';
 import 'customer_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class CustomerScreen extends ConsumerStatefulWidget {
   const CustomerScreen({super.key});
@@ -69,8 +70,12 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen> {
   }
   void _message(String s)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));
   @override Widget build(BuildContext context){
-    if(_loading){_load();return const Scaffold(body:Center(child:CircularProgressIndicator()));}
-    return Scaffold(appBar:AppBar(title:const Text('Customers & Loyalty'),actions:[IconButton(onPressed:_edit,icon:const Icon(Icons.person_add_alt_1))]),
+    if(_loading){_load();return const Scaffold(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),body:Center(child:CircularProgressIndicator()));}
+    return Scaffold(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),appBar: AppBar(leading: const PosMenuButton(),title:const Text('Customers & Loyalty'),actions:[IconButton(onPressed:_edit,icon:const Icon(Icons.person_add_alt_1))]),
       body:Column(children:[
         Padding(padding:const EdgeInsets.all(12),child:TextField(controller:_searchController,
           decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search name or phone'),

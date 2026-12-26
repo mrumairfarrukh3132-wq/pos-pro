@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
 import 'kitchen_department_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class KitchenDepartmentsScreen extends ConsumerStatefulWidget {
   const KitchenDepartmentsScreen({super.key});
@@ -24,7 +25,9 @@ class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScr
   Widget build(BuildContext context) {
     final database = ref.watch(posDatabaseProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Kitchen departments')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Kitchen departments')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(),
         icon: const Icon(Icons.add),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import 'kot_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class KotScreen extends ConsumerStatefulWidget {
   const KotScreen({super.key});
@@ -37,7 +38,9 @@ class _KotScreenState extends ConsumerState<KotScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Kitchen Orders (KOT)')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Kitchen Orders (KOT)')),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Database error: $error')),

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
+import '../../core/branding/restaurant_logo.dart';
+import '../../core/widgets/pos_navigation.dart';
+import '../security/security_repository.dart';
 import 'restaurant_profile_provider.dart';
 import 'restaurant_profile_repository.dart';
 
@@ -41,6 +44,50 @@ class _RestaurantSettingsScreenState
     _currencyController.text = profile.currencyCode;
   }
 
+  Future<void> _changeOwnerPin(RestaurantProfile profile) async {
+    final current = TextEditingController();
+    final next = TextEditingController();
+    final confirm = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Change owner PIN'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: current, obscureText: true, keyboardType: TextInputType.number, maxLength: 6,
+                decoration: const InputDecoration(labelText: 'Current PIN', prefixIcon: Icon(Icons.lock_outline))),
+              const SizedBox(height: 8),
+              TextField(controller: next, obscureText: true, keyboardType: TextInputType.number, maxLength: 6,
+                decoration: const InputDecoration(labelText: 'New PIN (4–6 digits)', prefixIcon: Icon(Icons.password_rounded))),
+              const SizedBox(height: 8),
+              TextField(controller: confirm, obscureText: true, keyboardType: TextInputType.number, maxLength: 6,
+                decoration: const InputDecoration(labelText: 'Confirm new PIN', prefixIcon: Icon(Icons.verified_user_outlined))),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Update PIN')),
+        ],
+      ),
+    );
+    if (accepted == true && mounted) {
+      try {
+        if (next.text != confirm.text) throw ArgumentError('New PIN and confirmation do not match.');
+        final database = await ref.read(posDatabaseProvider.future);
+        await SecurityRepository(database).changeOwnerPin(profile.branchId, current.text, next.text);
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Owner PIN changed successfully.')));
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PIN could not be changed: $error')));
+      }
+    }
+    current.dispose();
+    next.dispose();
+    confirm.dispose();
+  }
+
   Future<void> _save(RestaurantProfile profile) async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -75,7 +122,9 @@ class _RestaurantSettingsScreenState
   Widget build(BuildContext context) {
     final profileAsync = ref.watch(restaurantProfileProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Restaurant settings')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Restaurant settings')),
       body: profileAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stack) => Center(
@@ -116,7 +165,9 @@ class _RestaurantSettingsScreenState
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
+                const RestaurantLogoSettingsCard(),
+                const SizedBox(height: 18),
                 Form(
                   key: _formKey,
                   child: Column(
@@ -192,6 +243,14 @@ class _RestaurantSettingsScreenState
                     ],
                   ),
                 ),
+                const SizedBox(height: 18),
+                Card(child: ListTile(
+                  leading: const Icon(Icons.password_rounded),
+                  title: const Text('Change owner PIN'),
+                  subtitle: const Text('Update the owner security PIN using your current PIN.'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _changeOwnerPin(profile),
+                )),
                 const SizedBox(height: 24),
                 const ListTile(
                   contentPadding: EdgeInsets.zero,

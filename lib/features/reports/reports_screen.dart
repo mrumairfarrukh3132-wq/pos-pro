@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'reports_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});
@@ -124,7 +125,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Widget build(BuildContext context) {
     final report = _report;
     return Scaffold(
-      appBar: AppBar(title: const Text('Sales reports'), actions: [
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Sales reports'), actions: [
         IconButton(tooltip: 'Choose report date', onPressed: _loading ? null : _pickDate, icon: const Icon(Icons.calendar_month)),
         IconButton(tooltip: 'Copy CSV report', onPressed: _loading || report == null ? null : () => _copyCsv(report), icon: const Icon(Icons.copy_all)),
         IconButton(tooltip: 'Refresh report', onPressed: _loading ? null : _load,

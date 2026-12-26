@@ -5,6 +5,7 @@ import 'package:unified_esc_pos_printer/unified_esc_pos_printer.dart';
 import '../../core/database/database_provider.dart';
 import 'printer_repository.dart';
 import 'printer_service.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class PrinterSettingsScreen extends ConsumerStatefulWidget {
   const PrinterSettingsScreen({super.key});
@@ -231,7 +232,9 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Printers & receipts')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Printers & receipts')),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Database error: $error')),

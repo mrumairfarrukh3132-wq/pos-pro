@@ -8,6 +8,7 @@ import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'sync_repository.dart';
 import 'sync_transport.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class SyncScreen extends ConsumerStatefulWidget {
   const SyncScreen({super.key});
@@ -167,7 +168,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     await prefs.setString('pos_pro_active_branch_id',id);
     ref.invalidate(restaurantProfileProvider);
     if(!mounted)return;
-    context.go('/');
+    context.push('/');
   }
   Future<void> addDevice() async {
     final name=TextEditingController();
@@ -182,7 +183,9 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     name.dispose();
   }
   @override Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('Branches & device sync'),actions:[IconButton(onPressed:busy?null:refresh,icon:const Icon(Icons.refresh))]),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+    appBar: AppBar(leading: const PosMenuButton(),title:const Text('Branches & device sync'),actions:[IconButton(onPressed:busy?null:refresh,icon:const Icon(Icons.refresh))]),
     floatingActionButton:FloatingActionButton.extended(onPressed:busy?null:addDevice,icon:const Icon(Icons.devices),label:const Text('Add device')),
     body:RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
       if(error!=null)Card(child:Padding(padding:const EdgeInsets.all(12),child:Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)))),

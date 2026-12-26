@@ -143,6 +143,60 @@ class SecurityRepository {
       await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_pin_reset','entity_type':'user','entity_id':userId,'reason':'Staff PIN reset','created_at':now});
     });
   }
+  Future<void> changeOwnerPin(String branchId, String currentPin, String newPin) async {
+    bool valid(String pin) => pin.length >= 4 && pin.length <= 6 &&
+        pin.codeUnits.every((value) => value >= 48 && value <= 57);
+    if (!valid(newPin)) throw ArgumentError('New PIN must contain 4 to 6 digits.');
+    final owners = await database.raw.rawQuery("""
+      SELECT u.id, u.pin_hash FROM users u
+      JOIN user_roles ur ON ur.user_id = u.id
+      JOIN roles r ON r.id = ur.role_id
+      WHERE u.branch_id = ? AND u.is_active = 1 AND r.name = 'Owner'
+      ORDER BY u.created_at ASC LIMIT 1
+    """, [branchId]);
+    if (owners.isEmpty) throw StateError('Active owner account was not found.');
+    final owner = owners.first;
+    final stored = owner['pin_hash'] as String? ?? '';
+    if (!PinHasher.verify(currentPin, stored)) throw StateError('Current PIN is incorrect.');
+    final now = DateTime.now().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      await txn.update('users', {'pin_hash': PinHasher.hash(newPin)},
+          where: 'id = ? AND branch_id = ?', whereArgs: [owner['id'], branchId]);
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': owner['id'],
+        'action': 'owner_pin_changed', 'entity_type': 'user', 'entity_id': owner['id'],
+        'reason': 'Owner security PIN changed from restaurant settings', 'created_at': now,
+      });
+    });
+  }
+
+  Future<void> changeOwnerPin(String branchId, String currentPin, String newPin) async {
+    bool valid(String pin) => pin.length >= 4 && pin.length <= 6 &&
+        pin.codeUnits.every((value) => value >= 48 && value <= 57);
+    if (!valid(newPin)) throw ArgumentError('New PIN must contain 4 to 6 digits.');
+    final owners = await database.raw.rawQuery("""
+      SELECT u.id, u.pin_hash FROM users u
+      JOIN user_roles ur ON ur.user_id = u.id
+      JOIN roles r ON r.id = ur.role_id
+      WHERE u.branch_id = ? AND u.is_active = 1 AND r.name = 'Owner'
+      ORDER BY u.created_at ASC LIMIT 1
+    """, [branchId]);
+    if (owners.isEmpty) throw StateError('Active owner account was not found.');
+    final owner = owners.first;
+    final stored = owner['pin_hash'] as String? ?? '';
+    if (!PinHasher.verify(currentPin, stored)) throw StateError('Current PIN is incorrect.');
+    final now = DateTime.now().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      await txn.update('users', {'pin_hash': PinHasher.hash(newPin)},
+          where: 'id = ? AND branch_id = ?', whereArgs: [owner['id'], branchId]);
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': owner['id'],
+        'action': 'owner_pin_changed', 'entity_type': 'user', 'entity_id': owner['id'],
+        'reason': 'Owner security PIN changed from restaurant settings', 'created_at': now,
+      });
+    });
+  }
+
   Future<void> createRole(String name) async {
     final clean=name.trim();if(clean.isEmpty)throw ArgumentError('Role name zaroori hai.');
     await database.raw.insert('roles',{'id':_uuid.v4(),'name':clean});

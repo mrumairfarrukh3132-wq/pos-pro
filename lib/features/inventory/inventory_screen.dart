@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'inventory_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
   const InventoryScreen({super.key});
@@ -46,10 +47,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (error != null) return Scaffold(appBar: AppBar(title: const Text('Inventory')),
+    if (loading) return const Scaffold(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),body: Center(child: CircularProgressIndicator()));
+    if (error != null) return Scaffold(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),appBar: AppBar(leading: const PosMenuButton(),title: const Text('Inventory')),
       body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(error!), FilledButton(onPressed: load, child: const Text('Retry'))])));
-    return Scaffold(appBar: AppBar(title: const Text('Inventory & Expenses'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))],
+    return Scaffold(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),appBar: AppBar(leading: const PosMenuButton(),title: const Text('Inventory & Expenses'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))],
       bottom: TabBar(controller: tabs, isScrollable: true, tabs: const [Tab(text: 'Stock'), Tab(text: 'Recipes'), Tab(text: 'Purchases'), Tab(text: 'Suppliers'), Tab(text: 'Expenses')])),
       body: TabBarView(controller: tabs, children: [stockTab(), recipesTab(), purchasesTab(), suppliersTab(), expensesTab()]));
   }

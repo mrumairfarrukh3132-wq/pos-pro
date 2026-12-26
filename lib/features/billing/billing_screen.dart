@@ -8,6 +8,7 @@ import '../menu/menu_repository.dart';
 import 'billing_repository.dart';
 import 'billing_calculation.dart';
 import '../printers/printer_auto_print_service.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class _PaymentDraft {
   _PaymentDraft(int amountMinor)
@@ -81,7 +82,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('New sale')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('New sale')),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Database error: $e')),
@@ -332,7 +335,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           },
         )),
       SizedBox(width: double.infinity, child: FilledButton.icon(
-        onPressed: _saving || (_cart.isNotEmpty && !_adjustmentValid) ? null : _activeShiftId == null ? () => context.go('/shifts') : _cart.isEmpty ? null : _checkout,
+        onPressed: _saving || (_cart.isNotEmpty && !_adjustmentValid) ? null : _activeShiftId == null ? () => context.push('/shifts') : _cart.isEmpty ? null : _checkout,
         icon: Icon(_activeShiftId == null ? Icons.lock_open : Icons.payment),
         label: Text(_saving ? 'Saving...' : _activeShiftId == null ? 'Open shift before checkout' : 'Checkout • ${_format(_totals.totalMinor)}'),
       )),

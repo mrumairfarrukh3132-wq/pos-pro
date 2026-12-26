@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import 'core/theme/app_theme.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/menu/menu_screen.dart';
@@ -17,26 +18,57 @@ import 'features/security/security_screen.dart';
 import 'features/security/permission_gate.dart';
 import 'features/sync/sync_screen.dart';
 import 'features/backup/backup_screen.dart';
+
+CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0, .025), end: Offset.zero).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
 class PosProApp extends StatelessWidget {
- const PosProApp({super.key});
- @override Widget build(BuildContext context) {
-  final router=GoRouter(routes:[
-   GoRoute(path:'/',builder:(context,state)=>const DashboardScreen()),
-   GoRoute(path:'/sync',builder:(context,state)=>const SyncScreen()),
-   GoRoute(path:'/backup',builder:(context,state)=>const PermissionGate(permission:'settings.manage',child:BackupScreen())),
-   GoRoute(path:'/settings',builder:(context,state)=>const PermissionGate(permission:'settings.manage',child:RestaurantSettingsScreen())),
-   GoRoute(path:'/menu',builder:(context,state)=>const PermissionGate(permission:'menu.manage',child:MenuScreen())),
-   GoRoute(path:'/tables',builder:(context,state)=>const PermissionGate(permission:'tables.manage',child:TablesScreen())),
-   GoRoute(path:'/billing',builder:(context,state)=>const PermissionGate(permission:'sales.create',child:BillingScreen())),
-   GoRoute(path:'/kot',builder:(context,state)=>const PermissionGate(permission:'kot.manage',child:KotScreen())),
-   GoRoute(path:'/kitchen-departments',builder:(context,state)=>const PermissionGate(permission:'kot.manage',child:KitchenDepartmentsScreen())),
-   GoRoute(path:'/printers',builder:(context,state)=>const PermissionGate(permission:'settings.manage',child:PrinterSettingsScreen())),
-   GoRoute(path:'/shifts',builder:(context,state)=>const ShiftsScreen()),
-   GoRoute(path:'/reports',builder:(context,state)=>const PermissionGate(permission:'reports.view',child:ReportsScreen())),
-   GoRoute(path:'/inventory',builder:(context,state)=>const PermissionGate(permission:'inventory.manage',child:InventoryScreen())),
-   GoRoute(path:'/customers',builder:(context,state)=>const PermissionGate(permission:'customers.manage',child:CustomerScreen())),
-   GoRoute(path:'/security',builder:(context,state)=>const PermissionGate(permission:'users.manage',child:SecurityScreen())),
-  ]);
-  return MaterialApp.router(title:'POS PRO',debugShowCheckedModeBanner:false,theme:AppTheme.light,darkTheme:AppTheme.dark,themeMode:ThemeMode.system,routerConfig:router);
- }
+  const PosProApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', pageBuilder: (context, state) => _page(state, const DashboardScreen())),
+        GoRoute(path: '/sync', pageBuilder: (context, state) => _page(state, const SyncScreen())),
+        GoRoute(path: '/backup', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'settings.manage', child: BackupScreen()))),
+        GoRoute(path: '/settings', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'settings.manage', child: RestaurantSettingsScreen()))),
+        GoRoute(path: '/menu', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'menu.manage', child: MenuScreen()))),
+        GoRoute(path: '/tables', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'tables.manage', child: TablesScreen()))),
+        GoRoute(path: '/billing', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'sales.create', child: BillingScreen()))),
+        GoRoute(path: '/kot', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'kot.manage', child: KotScreen()))),
+        GoRoute(path: '/kitchen-departments', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'kot.manage', child: KitchenDepartmentsScreen()))),
+        GoRoute(path: '/printers', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'settings.manage', child: PrinterSettingsScreen()))),
+        GoRoute(path: '/shifts', pageBuilder: (context, state) => _page(state, const ShiftsScreen())),
+        GoRoute(path: '/reports', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'reports.view', child: ReportsScreen()))),
+        GoRoute(path: '/inventory', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'inventory.manage', child: InventoryScreen()))),
+        GoRoute(path: '/customers', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'customers.manage', child: CustomerScreen()))),
+        GoRoute(path: '/security', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'users.manage', child: SecurityScreen()))),
+      ],
+    );
+    return MaterialApp.router(
+      title: 'POS PRO',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
+      routerConfig: router,
+    );
+  }
 }

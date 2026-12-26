@@ -10,6 +10,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'backup_database_service.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
@@ -122,7 +123,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Backup & restore')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Backup & restore')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [

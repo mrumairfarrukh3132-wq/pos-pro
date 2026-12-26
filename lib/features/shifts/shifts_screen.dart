@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'shift_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class ShiftsScreen extends ConsumerStatefulWidget {
   const ShiftsScreen({super.key});
@@ -219,7 +220,9 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final profile = ref.watch(restaurantProfileProvider);
     final db = ref.watch(posDatabaseProvider);
     return Scaffold(
-      appBar: AppBar(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),
         title: const Text('Cash drawer & shifts'),
         actions: [
           IconButton(

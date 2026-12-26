@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
+import '../../core/branding/restaurant_logo.dart';
+import '../../core/widgets/pos_navigation.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'dashboard_repository.dart';
 
@@ -24,16 +28,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final metrics = ref.watch(dashboardMetricsProvider);
     final data = metrics.asData?.value;
+    final logoPath = ref.watch(restaurantLogoPathProvider).asData?.value;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: .62);
     return Scaffold(
-      appBar: AppBar(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),
         title: const Row(children: [
-          _BrandMark(size: 34),
+          _BrandMark(size: 34, logoPath: logoPath),
           SizedBox(width: 10),
           Text('POS PRO'),
         ]),
         actions: [
+          IconButton(
+            tooltip: 'Search POS PRO',
+            onPressed: () => PosQuickSearch.show(context),
+            icon: const Icon(Icons.search_rounded),
+          ),
           IconButton(
             tooltip: 'Refresh dashboard',
             onPressed: () => ref.invalidate(dashboardMetricsProvider),
@@ -41,7 +53,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => context.go('/settings'),
+            onPressed: () => context.push('/settings'),
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 6),
@@ -148,17 +160,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 }
 
 class _BrandMark extends StatelessWidget {
-  const _BrandMark({required this.size});
+  const _BrandMark({required this.size, this.logoPath});
   final double size;
+  final String? logoPath;
+
   @override
-  Widget build(BuildContext context) => Container(
-    width: size, height: size,
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(colors: [Color(0xFF8A82FF), Color(0xFF5147D9)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: const Icon(Icons.point_of_sale_rounded, color: Colors.white, size: 20),
-  );
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: logoPath != null && File(logoPath!).existsSync()
+              ? Image.file(File(logoPath!), fit: BoxFit.cover)
+              : Image.asset('assets/branding/pos_pro_icon.png', fit: BoxFit.cover),
+        ),
+      );
 }
 
 class _MetricCard extends StatefulWidget {
