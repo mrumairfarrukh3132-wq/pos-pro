@@ -1,0 +1,156 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/database/database_provider.dart';
+import '../../core/widgets/pos_navigation.dart';
+import '../settings/restaurant_profile_provider.dart';
+import 'security_repository.dart';
+
+class MyAccountScreen extends ConsumerStatefulWidget {
+  const MyAccountScreen({super.key});
+
+  @override
+  ConsumerState<MyAccountScreen> createState() => _MyAccountScreenState();
+}
+
+class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
+  final _currentPin = TextEditingController();
+  final _newPin = TextEditingController();
+  final _confirmPin = TextEditingController();
+  bool _saving = false;
+  bool _saved = false;
+
+  @override
+  void dispose() {
+    _currentPin.dispose();
+    _newPin.dispose();
+    _confirmPin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(String branchId) async {
+    if (_newPin.text != _confirmPin.text) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('New PIN aur confirmation match nahi karte.')),
+      );
+      return;
+    }
+    setState(() { _saving = true; _saved = false; });
+    try {
+      final db = await ref.read(posDatabaseProvider.future);
+      await SecurityRepository(db).changeActiveUserPin(
+        branchId, _currentPin.text, _newPin.text,
+      );
+      if (!mounted) return;
+      setState(() { _saving = false; _saved = true; });
+      await Future<void>.delayed(const Duration(milliseconds: 550));
+      if (mounted && context.canPop()) context.pop();
+    } catch (error) {
+      if (mounted) {
+        setState(() { _saving = false; _saved = false; });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('PIN change nahi ho saka: $error')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = ref.watch(restaurantProfileProvider);
+    return Scaffold(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(
+        leading: const PosMenuButton(),
+        title: const Text('My account & PIN'),
+      ),
+      body: profile.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(child: Text('Account load nahi ho saka: $error')),
+        data: (restaurant) => FutureBuilder<Map<String, Object?>?>(
+          future: () async {
+            final db = await ref.read(posDatabaseProvider.future);
+            return SecurityRepository(db).activeShiftUser(restaurant.branchId);
+          }(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) return Center(child: Text('Account error: ${snapshot.error}'));
+            final user = snapshot.data;
+            if (user == null) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Koi active staff login nahi mila. Apne cashier/staff account se shift open karein, phir apna PIN change karein.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.person_outline_rounded)),
+                    title: Text(user['display_name'] as String? ?? 'Staff member'),
+                    subtitle: Text((user['roles'] ?? 'Staff').toString()),
+                    trailing: const Icon(Icons.verified_user_outlined),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text('Change your own PIN', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 6),
+                const Text('Sirf isi waqt active shift mein login staff ka PIN change hoga. Aap kisi doosre staff ka PIN yahan se change nahi kar sakte.'),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: _currentPin,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(labelText: 'Current PIN', prefixIcon: Icon(Icons.lock_outline), border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _newPin,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(labelText: 'New PIN (4–6 digits)', prefixIcon: Icon(Icons.password_rounded), border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _confirmPin,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(labelText: 'Confirm new PIN', prefixIcon: Icon(Icons.verified_user_outlined), border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _saved ? Colors.green : null,
+                    ),
+                    onPressed: _saving || _saved ? null : () => _save(restaurant.branchId),
+                    icon: _saved
+                        ? const Icon(Icons.check_rounded)
+                        : _saving
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.save_rounded),
+                    label: Text(_saved ? 'PIN changed' : _saving ? 'Saving...' : 'Save my PIN'),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
