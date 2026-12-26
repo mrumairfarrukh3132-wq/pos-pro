@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
 import '../../core/branding/restaurant_logo.dart';
 import '../../core/widgets/pos_navigation.dart';
-import '../security/security_repository.dart';
 import 'restaurant_profile_provider.dart';
 import 'restaurant_profile_repository.dart';
 
@@ -25,6 +25,7 @@ class _RestaurantSettingsScreenState
   final _currencyController = TextEditingController(text: 'PKR');
   String? _loadedBusinessId;
   bool _saving = false;
+  bool _saved = false;
 
   @override
   void dispose() {
@@ -44,53 +45,9 @@ class _RestaurantSettingsScreenState
     _currencyController.text = profile.currencyCode;
   }
 
-  Future<void> _changeOwnerPin(RestaurantProfile profile) async {
-    final current = TextEditingController();
-    final next = TextEditingController();
-    final confirm = TextEditingController();
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Change owner PIN'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: current, obscureText: true, keyboardType: TextInputType.number, maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Current PIN', prefixIcon: Icon(Icons.lock_outline))),
-              const SizedBox(height: 8),
-              TextField(controller: next, obscureText: true, keyboardType: TextInputType.number, maxLength: 6,
-                decoration: const InputDecoration(labelText: 'New PIN (4–6 digits)', prefixIcon: Icon(Icons.password_rounded))),
-              const SizedBox(height: 8),
-              TextField(controller: confirm, obscureText: true, keyboardType: TextInputType.number, maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Confirm new PIN', prefixIcon: Icon(Icons.verified_user_outlined))),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Update PIN')),
-        ],
-      ),
-    );
-    if (accepted == true && mounted) {
-      try {
-        if (next.text != confirm.text) throw ArgumentError('New PIN and confirmation do not match.');
-        final database = await ref.read(posDatabaseProvider.future);
-        await SecurityRepository(database).changeOwnerPin(profile.branchId, current.text, next.text);
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Owner PIN changed successfully.')));
-      } catch (error) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PIN could not be changed: $error')));
-      }
-    }
-    current.dispose();
-    next.dispose();
-    confirm.dispose();
-  }
-
   Future<void> _save(RestaurantProfile profile) async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
+    setState(() { _saving = true; _saved = false; });
     try {
       final database = await ref.read(posDatabaseProvider.future);
       await RestaurantProfileRepository(database).save(RestaurantProfile(
@@ -103,9 +60,9 @@ class _RestaurantSettingsScreenState
       ));
       ref.invalidate(restaurantProfileProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Restaurant profile saved successfully.')),
-        );
+        setState(() { _saving = false; _saved = true; });
+        await Future<void>.delayed(const Duration(milliseconds: 550));
+        if (mounted && context.canPop()) context.pop();
       }
     } catch (error) {
       if (mounted) {
@@ -230,29 +187,24 @@ class _RestaurantSettingsScreenState
                       ),
                       const SizedBox(height: 10),
                       FilledButton.icon(
-                        onPressed: _saving ? null : () => _save(profile),
-                        icon: _saving
+                        onPressed: _saving || _saved ? null : () => _save(profile),
+                        style: FilledButton.styleFrom(backgroundColor: _saved ? Colors.green : null),
+                        icon: _saved
+                            ? const Icon(Icons.check_rounded)
+                            : _saving
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.save_rounded),
-                        label: Text(_saving ? 'Saving...' : 'Save restaurant details'),
+                        label: Text(_saved ? 'Saved' : _saving ? 'Saving...' : 'Save restaurant details'),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 18),
-                Card(child: ListTile(
-                  leading: const Icon(Icons.password_rounded),
-                  title: const Text('Change owner PIN'),
-                  subtitle: const Text('Update the owner security PIN using your current PIN.'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _changeOwnerPin(profile),
-                )),
-                const SizedBox(height: 24),
-                const ListTile(
+                const SizedBox(height: 24),                const ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.phone_android_rounded),
                   title: Text('Offline storage'),
