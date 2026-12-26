@@ -7,6 +7,22 @@ class SyncRepository {
   final PosDatabase database;
   static const _uuid = Uuid();
 
+  Future<List<Map<String, Object?>>> branches(String businessId) => database.raw.query(
+    'branches', where: 'business_id=?', whereArgs: [businessId], orderBy: 'name COLLATE NOCASE');
+
+  Future<void> createBranch({required String businessId, required String name, required String code}) async {
+    final cleanName = name.trim();
+    final cleanCode = code.trim().toUpperCase();
+    if (cleanName.isEmpty || cleanCode.isEmpty) throw ArgumentError('Branch name aur code dono zaroori hain.');
+    final duplicate = await database.raw.query('branches', where: 'business_id=? AND code=?', whereArgs: [businessId, cleanCode], limit: 1);
+    if (duplicate.isNotEmpty) throw StateError('Ye branch code pehle se mojood hai.');
+    final id = _uuid.v4();
+    await database.transaction((txn) async {
+      await txn.insert('branches', {'id': id, 'business_id': businessId, 'name': cleanName, 'code': cleanCode, 'is_active': 1});
+      await txn.insert('cash_drawers', {'id': _uuid.v4(), 'branch_id': id, 'name': 'Main Cash Drawer', 'is_active': 1});
+    });
+  }
+
   Future<Map<String, Object?>> registerDevice({required String branchId, required String name, required String role}) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Device name zaroori hai.');

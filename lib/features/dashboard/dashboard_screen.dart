@@ -20,6 +20,7 @@ class DashboardScreen extends StatelessWidget {
     _ActionTile(icon:Icons.inventory_2_outlined,title:'Inventory & expenses',subtitle:'Ingredients, recipes, suppliers, purchases and wastage',onTap:()=>context.go('/inventory')),
     _ActionTile(icon:Icons.people_alt_outlined,title:'Customers & loyalty',subtitle:'Customer directory, visit history and reward points',onTap:()=>context.go('/customers')),
     _ActionTile(icon:Icons.admin_panel_settings_outlined,title:'Users, roles & security',subtitle:'Staff accounts, role permissions and audit history',onTap:()=>context.go('/security')),
+    _ActionTile(icon:Icons.sync_alt,title:'Branches & device sync',subtitle:'Manage branches, register POS and kitchen devices',onTap:()=>context.go('/sync')),
     const SizedBox(height:12),Text('Offline-first • Secure • Built for restaurants',textAlign:TextAlign.center,style:TextStyle(color:fg.withValues(alpha:.55),fontSize:12)),
    ])));
  }

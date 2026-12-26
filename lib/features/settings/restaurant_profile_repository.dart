@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/pos_database.dart';
 import '../security/security_repository.dart';
@@ -84,15 +85,18 @@ class RestaurantProfileRepository {
     final business = (await db.query('businesses', limit: 1)).first;
     final branchRows = await db.query(
       'branches',
-      where: 'business_id = ?',
+      where: 'business_id = ? AND is_active = 1',
       whereArgs: [business['id']],
-      limit: 1,
+      orderBy: 'name',
     );
-    if (branchRows.isEmpty) {
-      throw StateError('Restaurant branch is missing from the local database.');
-    }
-    await SecurityRepository(_database).ensureDefaults(branchRows.first['id']! as String);
-    return RestaurantProfile.fromRows(business, branchRows.first);
+    if (branchRows.isEmpty) throw StateError('Restaurant branch is missing from the local database.');
+    final prefs = await SharedPreferences.getInstance();
+    final selectedId = prefs.getString('pos_pro_active_branch_id');
+    final selected = branchRows.where((row) => row['id'] == selectedId);
+    final branch = selected.isNotEmpty ? selected.first : branchRows.first;
+    await prefs.setString('pos_pro_active_branch_id', branch['id']! as String);
+    await SecurityRepository(_database).ensureDefaults(branch['id']! as String);
+    return RestaurantProfile.fromRows(business, branch);
   }
 
   Future<void> save(RestaurantProfile profile) async {
