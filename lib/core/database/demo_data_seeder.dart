@@ -128,8 +128,7 @@ class DemoDataSeeder {
         });
       }
 
-      final roleRows = await txn.query('roles', where: 'name IN (?, ?, ?)',
-        whereArgs: ['Order Taker', 'Kitchen', 'Cashier']);
+      final roleRows = await txn.query('roles');
       String roleId(String name) => roleRows.firstWhere((row) => row['name'] == name)['id'] as String;
       final demoUsers = [
         (id: demoOwnerUserId, name: 'DEMO • Owner', pin: '0000', role: roleId('Owner')),
