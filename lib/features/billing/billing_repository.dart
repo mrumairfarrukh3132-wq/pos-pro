@@ -344,6 +344,7 @@ class BillingRepository {
     required String branchId,
     required String orderId,
     required String shiftId,
+    required String userId,
     required List<({String method, int amountMinor})> payments,
   }) async {
     if (payments.isEmpty || payments.every((payment) => payment.amountMinor == 0)) {
@@ -356,9 +357,9 @@ class BillingRepository {
     return database.transaction((txn) async {
       final shiftRows = await txn.rawQuery("""
         SELECT s.id FROM shifts s JOIN cash_drawers d ON d.id=s.drawer_id
-        WHERE s.id=? AND d.branch_id=? AND d.is_active=1 AND s.status='open'
+        WHERE s.id=? AND s.cashier_id=? AND d.branch_id=? AND d.is_active=1 AND s.status='open'
         LIMIT 1
-      """, [shiftId, branchId]);
+      """, [shiftId, userId, branchId]);
       if (shiftRows.isEmpty) throw StateError('Cashier shift open nahi hai.');
       final orders = await txn.query(
         'orders',
