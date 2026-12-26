@@ -41,7 +41,7 @@ class OrderEntryRepository {
         limit: 1,
       );
       if (takerRows.isEmpty) throw StateError('Is login ke saath order taker profile linked nahi hai.');
-      final takerSyncRow = Map<String, Object?>.from(takerRows.first)..['user_id'] = null;
+      final takerSyncRow = Map<String, Object?>.from(takerRows.first);
       final tableRows = await txn.rawQuery("""
         SELECT t.id FROM dining_tables t
         JOIN halls h ON h.id = t.hall_id
