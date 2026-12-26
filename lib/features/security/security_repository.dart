@@ -250,12 +250,12 @@ class SecurityRepository {
   }
 
   Future<List<Map<String, Object?>>> orderTakers(String branchId) {
-    return database.raw.query(
-      'order_takers',
-      where: 'branch_id = ?',
-      whereArgs: [branchId],
-      orderBy: 'display_name COLLATE NOCASE',
-    );
+    return database.raw.rawQuery("""
+      SELECT ot.*,u.display_name,u.is_active AS user_active
+      FROM order_takers ot JOIN users u ON u.id=ot.user_id
+      WHERE ot.branch_id=?
+      ORDER BY u.display_name COLLATE NOCASE
+    """, [branchId]);
   }
 
   Future<void> saveOrderTaker({
@@ -265,21 +265,14 @@ class SecurityRepository {
   }) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Order taker ka naam zaroori hai.');
-    if (id == null) {
-      await database.raw.insert('order_takers', {
-        'id': _uuid.v4(),
-        'branch_id': branchId,
-        'display_name': clean,
-        'is_active': 1,
-      });
-    } else {
-      await database.raw.update(
-        'order_takers',
-        {'display_name': clean},
-        where: 'id = ? AND branch_id = ?',
-        whereArgs: [id, branchId],
-      );
-    }
+    if (id == null) throw StateError('Naya order taker login PIN ke saath create karein.');
+    await database.transaction((txn) async {
+      final rows = await txn.query('order_takers', where: 'id=? AND branch_id=?', whereArgs: [id, branchId], limit: 1);
+      if (rows.isEmpty) throw StateError('Order taker account nahi mila.');
+      await txn.update('order_takers', {'display_name': clean}, where: 'id=?', whereArgs: [id]);
+      final userId = rows.first['user_id'] as String?;
+      if (userId != null) await txn.update('users', {'display_name': clean}, where: 'id=? AND branch_id=?', whereArgs: [userId, branchId]);
+    });
   }
 
   Future<void> setOrderTakerActive(
@@ -287,12 +280,16 @@ class SecurityRepository {
     String id,
     bool active,
   ) async {
-    await database.raw.update(
-      'order_takers',
-      {'is_active': active ? 1 : 0},
-      where: 'id = ? AND branch_id = ?',
-      whereArgs: [id, branchId],
-    );
+    await database.transaction((txn) async {
+      final rows = await txn.query('order_takers',
+        columns: ['user_id'], where: 'id=? AND branch_id=?', whereArgs: [id, branchId], limit: 1);
+      if (rows.isEmpty) throw StateError('Order taker account nahi mila.');
+      await txn.update('order_takers', {'is_active': active ? 1 : 0},
+        where: 'id=? AND branch_id=?', whereArgs: [id, branchId]);
+      final userId = rows.first['user_id'] as String?;
+      if (userId != null) await txn.update('users', {'is_active': active ? 1 : 0},
+        where: 'id=? AND branch_id=?', whereArgs: [userId, branchId]);
+    });
   }
 
   Future<void> createRole(String name) async {
