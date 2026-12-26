@@ -93,6 +93,12 @@ class QrOrderingService {
   }
 
   Future<void> _handle(HttpRequest request) async {
+    final remoteAddress = request.connectionInfo?.remoteAddress.address ?? '';
+    if (!_isPrivateIpv4(remoteAddress)) {
+      _respond(request, HttpStatus.forbidden,
+        _html('Local network only', '<h1>Local network only</h1><p>Connect to the restaurant Wi-Fi or hotspot.</p>'));
+      return;
+    }
     try {
       if (request.uri.pathSegments.length != 2 || request.uri.pathSegments.first != 't') {
         _respond(request, HttpStatus.notFound, _html('Not found', '<h1>Page not found</h1>'));
@@ -331,6 +337,18 @@ input[type=number]{width:64px;padding:10px;border:1px solid #bbb;border-radius:8
 button{width:100%;margin-top:20px;padding:15px;border:0;border-radius:10px;background:#5146b8;color:white;font-size:17px;font-weight:700}
 </style></head><body><main>$body</main></body></html>
 ''';
+
+  bool _isPrivateIpv4(String address) {
+    final parts = address.split('.').map(int.tryParse).toList();
+    if (parts.length != 4 || parts.any((part) => part == null || part < 0 || part > 255)) {
+      return false;
+    }
+    final a = parts[0]!;
+    final b = parts[1]!;
+    return a == 10 || (a == 192 && b == 168) ||
+      (a == 172 && b >= 16 && b <= 31) ||
+      (a == 100 && b >= 64 && b <= 127);
+  }
 
   String _escape(String value) => value
     .replaceAll('&', '&amp;')
