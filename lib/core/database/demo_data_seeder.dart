@@ -57,9 +57,11 @@ class DemoDataSeeder {
       final expenseId = ids[63];
       final purchaseId = ids[64];
       final demoWaiterUserId = ids[65];
-      final demoKitchenUserId = ids[66];
-      final demoCashierUserId = ids[67];
-      final demoOwnerUserId = ids[68];
+      final demoWaiter2UserId = ids[66];
+      final demoWaiter3UserId = ids[67];
+      final demoKitchenUserId = ids[68];
+      final demoCashierUserId = ids[69];
+      final demoOwnerUserId = ids[70];
 
       const categoryNames = ['Sajji & BBQ', 'Karahi', 'Fast Food', 'Rice & Biryani', 'Drinks'];
       for (var i = 0; i < categoryNames.length; i++) {
@@ -133,6 +135,8 @@ class DemoDataSeeder {
       final demoUsers = [
         (id: demoOwnerUserId, name: 'DEMO • Owner', pin: '0000', role: roleId('Owner')),
         (id: demoWaiterUserId, name: 'DEMO • Ali (Waiter)', pin: '1111', role: roleId('Order Taker')),
+        (id: demoWaiter2UserId, name: 'DEMO • Sara (Waiter)', pin: '1112', role: roleId('Order Taker')),
+        (id: demoWaiter3UserId, name: 'DEMO • Bilal (Waiter)', pin: '1113', role: roleId('Order Taker')),
         (id: demoKitchenUserId, name: 'DEMO • Kitchen Staff', pin: '2222', role: roleId('Kitchen')),
         (id: demoCashierUserId, name: 'DEMO • Sara (Cashier)', pin: '3333', role: roleId('Cashier')),
       ];
@@ -146,8 +150,8 @@ class DemoDataSeeder {
       for (var i = 0; i < takerIds.length; i++) {
         await txn.insert('order_takers', {
           'id': takerIds[i], 'branch_id': branchId,
-          'user_id': i == 0 ? demoWaiterUserId : null,
-          'display_name': ['DEMO • Ali (Waiter)', 'DEMO • Sara (Cashier)', 'DEMO • Bilal (Order Taker)'][i],
+          'user_id': [demoWaiterUserId, demoWaiter2UserId, demoWaiter3UserId][i],
+          'display_name': ['DEMO • Ali (Waiter)', 'DEMO • Sara (Waiter)', 'DEMO • Bilal (Waiter)'][i],
           'is_active': 1,
         });
       }
