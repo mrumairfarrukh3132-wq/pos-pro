@@ -41,6 +41,7 @@ class OrderEntryRepository {
         limit: 1,
       );
       if (takerRows.isEmpty) throw StateError('Is login ke saath order taker profile linked nahi hai.');
+      final takerSyncRow = Map<String, Object?>.from(takerRows.first)..['user_id'] = null;
       final tableRows = await txn.rawQuery("""
         SELECT t.id FROM dining_tables t
         JOIN halls h ON h.id = t.hall_id
@@ -146,8 +147,7 @@ class OrderEntryRepository {
         aggregateId: orderId,
         tables: {
           'orders': await txn.query('orders', where: 'id = ?', whereArgs: [orderId]),
-          'users': await txn.query('users', where: 'id = ?', whereArgs: [userId]),
-          'order_takers': await txn.query('order_takers', where: 'id = ?', whereArgs: [takerRows.first['id']]),
+          'order_takers': [takerSyncRow],
           'order_items': await txn.query('order_items', where: 'order_id = ?', whereArgs: [orderId]),
           'order_item_modifiers': await txn.query('order_item_modifiers',
             where: 'order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)',
