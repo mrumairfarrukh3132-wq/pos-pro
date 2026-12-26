@@ -49,14 +49,18 @@ class OrderEntryRepository {
         LIMIT 1
       """, [tableId, branchId]);
       if (tableRows.isEmpty) throw StateError('Selected table free nahi hai ya is branch ka nahi.');
-      final departments = await txn.query(
+      var departments = await txn.query(
         'kitchen_departments',
         columns: ['id'],
         where: 'branch_id = ?',
         whereArgs: [branchId],
       );
       if (departments.isEmpty) {
-        throw StateError('Pehle kitchen station setup karein.');
+        await txn.insert('kitchen_departments', {
+          'id': _uuid.v4(), 'branch_id': branchId, 'name': 'Main Kitchen',
+        });
+        departments = await txn.query('kitchen_departments',
+          columns: ['id'], where: 'branch_id = ?', whereArgs: [branchId]);
       }
       final departmentIds = departments.map((row) => row['id'] as String).toSet();
       final fallbackDepartment = departmentIds.first;
