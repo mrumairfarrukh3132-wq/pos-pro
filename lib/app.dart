@@ -7,6 +7,7 @@ import 'features/menu/menu_screen.dart';
 import 'features/settings/restaurant_settings_screen.dart';
 import 'features/tables/tables_screen.dart';
 import 'features/billing/billing_screen.dart';
+import 'features/billing/open_orders_screen.dart';
 import 'features/kot/kot_screen.dart';
 import 'features/kot/kitchen_departments_screen.dart';
 import 'features/printers/printer_settings_screen.dart';
@@ -61,6 +62,7 @@ class PosProApp extends StatelessWidget {
         GoRoute(path: '/settings', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'settings.manage', child: RestaurantSettingsScreen()))),
         GoRoute(path: '/menu', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'menu.manage', child: MenuScreen()))),
         GoRoute(path: '/tables', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'tables.manage', child: TablesScreen()))),
+        GoRoute(path: '/open-orders', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'sales.create', child: OpenOrdersScreen()))),
         GoRoute(path: '/billing', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'sales.create', child: BillingScreen()))),
         GoRoute(path: '/kot', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'kot.manage', child: KotScreen()))),
         GoRoute(path: '/kitchen-departments', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'kot.manage', child: KitchenDepartmentsScreen()))),
