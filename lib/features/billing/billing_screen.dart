@@ -34,7 +34,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   bool _loading = true;
   bool _saving = false;
   String? _branchId;
-  String? _activeShiftId;\n  List<Map<String,Object?>> _customers=[];\n  String? _customerId;
+  String? _activeShiftId;
+  List<Map<String,Object?>> _customers=[];
+  String? _customerId;
+  List<Map<String,Object?>> _customers=[];
+  String? _customerId;
   final _money = NumberFormat('#,##0.00');
   final _discountController = TextEditingController(text: '0');
   final _taxController = TextEditingController(text: '0');
@@ -64,7 +68,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     _menuRepo ??= MenuRepository(database);
     _billingRepo ??= BillingRepository(database);
     final menu = await _menuRepo!.load();
-    final tables = await _billingRepo!.availableTables(menu.branchId);\n    final customers = await database.raw.query('customers', where:'branch_id = ?', whereArgs:[menu.branchId], orderBy:'name COLLATE NOCASE');
+    final tables = await _billingRepo!.availableTables(menu.branchId);
+    final customers = await database.raw.query('customers', where:'branch_id = ?', whereArgs:[menu.branchId], orderBy:'name COLLATE NOCASE');
+    final customers = await database.raw.query('customers', where:'branch_id = ?', whereArgs:[menu.branchId], orderBy:'name COLLATE NOCASE');
     final drawerRows = await database.raw.query('cash_drawers', where: 'branch_id = ? AND is_active = 1', whereArgs: [menu.branchId], limit: 1);
     String? activeShiftId;
     if (drawerRows.isNotEmpty) {
@@ -100,6 +106,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 ChoiceChip(label: const Text('Delivery'), selected: _orderType == 'delivery',
                   onSelected: (_) => setState(() { _orderType = 'delivery'; _channel = 'delivery'; _tableId = null; })),
               ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: DropdownButtonFormField<String>(
+                value: _customerId,
+                decoration: const InputDecoration(labelText: 'Customer (optional)'),
+                items: [const DropdownMenuItem<String>(value: null, child: Text('Walk-in customer')), ..._customers.map((c)=>DropdownMenuItem<String>(value:c['id'] as String, child: Text('${c['name']} • ${c['loyalty_points']} pts')))],
+                onChanged: (v)=>setState(()=>_customerId=v),
+              ),
             ),
             if (_orderType == 'dine_in')
               Padding(
@@ -330,7 +345,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         discountMinor: totals.discountMinor,
         taxMinor: totals.taxMinor,
         serviceChargeMinor: totals.serviceChargeMinor,
-        shiftId: _activeShiftId,\n        customerId: _customerId,
+        shiftId: _activeShiftId,
+        customerId: _customerId,
+        customerId: _customerId,
       );
       if (!mounted) return;
       setState(() { _saving = false; _cart.clear(); _tableId = null; });
