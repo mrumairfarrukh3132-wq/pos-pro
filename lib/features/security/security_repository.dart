@@ -42,7 +42,7 @@ class SecurityRepository {
   final PosDatabase database;
   static const _uuid=Uuid();
   static const permissions=<String,String>{
-    'dashboard.view':'View dashboard','sales.create':'Create sales',
+    'dashboard.view':'View dashboard','sales.create':'Create sales','orders.create':'Create and send orders to kitchen',
     'sales.discount':'Apply discounts','sales.refund':'Process refunds',
     'kot.manage':'Manage kitchen tickets','menu.manage':'Manage menu',
     'tables.manage':'Manage tables and halls','reports.view':'View reports',
@@ -60,8 +60,8 @@ class SecurityRepository {
         await txn.insert('permissions',{'id':e.key,'code':e.key,'description':e.value},conflictAlgorithm:ConflictAlgorithm.ignore);
       }
       const presets=<String,List<String>>{
-        'Owner':[],'Manager':['dashboard.view','sales.create','sales.discount','sales.refund','kot.manage','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
-        'Cashier':['dashboard.view','sales.create','customers.manage'],'Kitchen':['dashboard.view','kot.manage'],
+        'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
+        'Cashier':['dashboard.view','sales.create','orders.create','customers.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],
       };
       for(final e in presets.entries){
         final rows=await txn.query('roles',where:'name=?',whereArgs:[e.key],limit:1);
@@ -118,9 +118,33 @@ class SecurityRepository {
     await database.transaction((txn) async {
       await txn.insert('users',{'id':id,'branch_id':branchId,'display_name':clean,'pin_hash':_hash(pin),'is_active':1,'created_at':now});
       await txn.insert('user_roles',{'user_id':id,'role_id':roleId});
+      final roleRows = await txn.query('roles', columns: ['name'], where: 'id = ?', whereArgs: [roleId], limit: 1);
+      if (roleRows.isNotEmpty && (roleRows.first['name'] == 'Order Taker' || roleRows.first['name'] == 'Waiter')) {
+        await txn.insert('order_takers', {
+          'id': _uuid.v4(), 'branch_id': branchId, 'user_id': id,
+          'display_name': clean, 'is_active': 1,
+        });
+      }
       await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_created','entity_type':'user','entity_id':id,'reason':'Staff account created','details_json':jsonEncode({'name':clean}),'created_at':now});
     });
   }
+  Future<Map<String, Object?>?> authenticate(String userId, String pin) async {
+    final rows = await database.raw.rawQuery("""
+      SELECT u.id, u.display_name, u.pin_hash,
+             GROUP_CONCAT(r.name, ', ') AS roles
+      FROM users u
+      LEFT JOIN user_roles ur ON ur.user_id = u.id
+      LEFT JOIN roles r ON r.id = ur.role_id
+      WHERE u.id = ? AND u.is_active = 1
+      GROUP BY u.id
+      LIMIT 1
+    """, [userId]);
+    if (rows.isEmpty) return null;
+    final stored = rows.first['pin_hash'] as String? ?? '';
+    if (!PinHasher.verify(pin, stored)) return null;
+    return rows.first;
+  }
+
   Future<void> active(String branchId,String userId,bool enabled) async {
     final now=DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
