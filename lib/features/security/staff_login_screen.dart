@@ -20,6 +20,7 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  bool _hasDemoAccounts = false;
 
   @override
   void initState() {
@@ -42,9 +43,16 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
         'SELECT id, display_name FROM users WHERE branch_id = ? AND is_active = 1 ORDER BY display_name COLLATE NOCASE',
         [profile.branchId],
       );
+      final demoRows = await db.raw.query(
+        'app_settings',
+        where: 'branch_id = ? AND setting_key = ?',
+        whereArgs: [profile.branchId, 'demo_data_seeded_v1'],
+        limit: 1,
+      );
       if (!mounted) return;
       setState(() {
         _users = users;
+        _hasDemoAccounts = demoRows.isNotEmpty && demoRows.first['setting_value'] == 'seeded_demo_records';
         _selectedUserId = users.isEmpty ? null : users.first['id'] as String;
         _loading = false;
       });
@@ -111,6 +119,8 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                         label: const Text('First-time Owner setup'),
                       ),
                     ] else ...[
+                      if (_hasDemoAccounts)
+                        const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('DEMO test PINs: Waiter Ali 1111 • Kitchen Staff 2222 • Cashier Sara 3333. Real use se pehle in PINs ko change karein.'))),
                       DropdownButtonFormField<String>(
                         value: _selectedUserId,
                         decoration: const InputDecoration(labelText: 'Staff account', border: OutlineInputBorder()),
