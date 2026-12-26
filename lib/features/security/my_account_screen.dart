@@ -6,6 +6,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/widgets/pos_navigation.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'security_repository.dart';
+import 'session_store.dart';
 
 class MyAccountScreen extends ConsumerStatefulWidget {
   const MyAccountScreen({super.key});
@@ -39,8 +40,10 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
     setState(() { _saving = true; _saved = false; });
     try {
       final db = await ref.read(posDatabaseProvider.future);
+      final userId = await PosSessionStore.userId();
+      if (userId == null) throw StateError('Please login again.');
       await SecurityRepository(db).changeActiveUserPin(
-        branchId, _currentPin.text, _newPin.text,
+        branchId, userId, _currentPin.text, _newPin.text,
       );
       if (!mounted) return;
       setState(() { _saving = false; _saved = true; });
@@ -72,7 +75,16 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
         data: (restaurant) => FutureBuilder<Map<String, Object?>?>(
           future: () async {
             final db = await ref.read(posDatabaseProvider.future);
-            return SecurityRepository(db).activeShiftUser(restaurant.branchId);
+            final userId = await PosSessionStore.userId();
+            if (userId == null) return null;
+            final rows = await db.raw.rawQuery("""
+              SELECT u.id,u.display_name,GROUP_CONCAT(r.name, ', ') AS roles
+              FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id
+              LEFT JOIN roles r ON r.id=ur.role_id
+              WHERE u.id=? AND u.branch_id=? AND u.is_active=1
+              GROUP BY u.id LIMIT 1
+            """, [userId, restaurant.branchId]);
+            return rows.isEmpty ? null : rows.first;
           }(),
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
@@ -85,7 +97,7 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
                 child: Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'Koi active staff login nahi mila. Apne cashier/staff account se shift open karein, phir apna PIN change karein.',
+                    'Staff login session nahi mila. Dobara login karein.',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -105,7 +117,7 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
                 const SizedBox(height: 20),
                 Text('Change your own PIN', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 6),
-                const Text('Sirf isi waqt active shift mein login staff ka PIN change hoga. Aap kisi doosre staff ka PIN yahan se change nahi kar sakte.'),
+                const Text('Sirf aapke currently logged-in account ka PIN change hoga. Aap kisi doosre staff ka PIN yahan se change nahi kar sakte.'),
                 const SizedBox(height: 18),
                 TextField(
                   controller: _currentPin,
