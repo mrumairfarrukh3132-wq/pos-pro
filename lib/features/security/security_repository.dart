@@ -53,6 +53,20 @@ class SecurityRepository {
           await txn.insert('role_permissions',{'role_id':id,'permission_id':code},conflictAlgorithm:ConflictAlgorithm.ignore);
         }
       }
+      final assigned=await txn.rawQuery("""
+        SELECT COUNT(*) AS n FROM user_roles ur
+        JOIN users u ON u.id=ur.user_id WHERE u.branch_id=?
+      """,[branchId]);
+      if((assigned.first['n'] as int)==0){
+        final firstUsers=await txn.query('users',where:'branch_id=? AND is_active=1',whereArgs:[branchId],orderBy:'created_at ASC',limit:1);
+        final ownerRole=await txn.query('roles',where:'name=?',whereArgs:['Owner'],limit:1);
+        if(firstUsers.isNotEmpty&&ownerRole.isNotEmpty){
+          await txn.insert('user_roles',{'user_id':firstUsers.first['id'],'role_id':ownerRole.first['id']},conflictAlgorithm:ConflictAlgorithm.ignore);
+          await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'actor_id':firstUsers.first['id'],
+            'action':'initial_owner_assigned','entity_type':'user','entity_id':firstUsers.first['id'],
+            'reason':'First active account assigned as Owner','created_at':DateTime.now().toUtc().toIso8601String()});
+        }
+      }
       final now=DateTime.now().toUtc().toIso8601String();
       await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'security_defaults_checked',
         'entity_type':'security','entity_id':branchId,'reason':'Default roles and permissions initialized','created_at':now});
