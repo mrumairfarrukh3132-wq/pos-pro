@@ -32,6 +32,7 @@ class PosNavigationDrawer extends StatelessWidget {
     ]),
     _PosNavGroup('SALES & SERVICE', [
       _PosNavItem('New order', Icons.add_shopping_cart_rounded, '/billing'),
+      _PosNavItem('Open orders & billing', Icons.receipt_long_rounded, '/open-orders'),
       _PosNavItem('Kitchen orders (KOT)', Icons.soup_kitchen_rounded, '/kot'),
       _PosNavItem('Tables & halls', Icons.table_restaurant_rounded, '/tables'),
       _PosNavItem('Kitchen stations', Icons.kitchen_rounded, '/kitchen-departments'),
