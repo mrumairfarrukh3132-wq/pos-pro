@@ -1,19 +1,26 @@
 # POS PRO
 
-Offline-first universal restaurant point of sale for Android phones and tablets.
+Offline-first restaurant point of sale for Android phones and tablets.
 
-## Project status
-**Phase 1 — Foundation:** in progress. This repository is the source of truth.
+## Current delivery status
+
+- Phase 13 — Multi-device and branches: **incomplete; end-to-end domain replication and device-pairing validation remain required.**
+- Phase 14 — Premium UI: **in progress; automated analysis/tests passed on the current candidate, release APK build is still being verified.**
+- Phase 15 — QA and release: **started; see [QA and release checklist](docs/QA_RELEASE_CHECKLIST.md).**
+
+This repository is the source of truth. A phase is not considered complete until its implementation, automated checks, and required manual validation are recorded.
 
 ## Technology
+
 - Flutter / Dart
 - SQLite local database
 - Riverpod state management
 - GoRouter navigation
-- ESC/POS thermal printer integration (later phase)
-- GitHub Actions Android builds (later phase)
+- ESC/POS printer integration
+- GitHub Actions Android release builds
 
 ## Core principles
+
 1. Offline-first: billing and kitchen workflows must work without internet.
 2. Financial integrity: money is stored as integer minor units (paisa), never floating point.
 3. Auditability: financial records are voided/reversed with reasons, not silently deleted.
@@ -22,10 +29,14 @@ Offline-first universal restaurant point of sale for Android phones and tablets.
 6. Multi-device networking is an optional local-network layer; one-device mode works independently.
 
 ## Development
+
 Install Flutter stable, then run:
+
 ```sh
 flutter pub get
-flutter run
+flutter analyze --no-fatal-infos
+flutter test
+flutter build apk --release
 ```
 
-Database and architecture decisions are documented in docs/.
+Database and architecture decisions are documented in `docs/`.
