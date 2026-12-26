@@ -251,6 +251,19 @@ class BillingRepository {
           'amount_minor': payment.amountMinor, 'status': 'captured', 'received_at': now,
         });
       }
+      if (status == 'paid') {
+        await txn.update('orders', {'status': 'completed', 'updated_at': now},
+          where: 'id = ?', whereArgs: [orderId]);
+        if (tableId != null) {
+          final otherOrders = await txn.query('orders',
+            where: "table_id = ? AND id != ? AND status = 'open'",
+            whereArgs: [tableId, orderId], limit: 1);
+          if (otherOrders.isEmpty) {
+            await txn.update('dining_tables', {'status': 'free'},
+              where: 'id = ?', whereArgs: [tableId]);
+          }
+        }
+      }
       if (customerId != null) {
         final earnedPoints = total ~/ 10000;
         if (earnedPoints > 0) {
