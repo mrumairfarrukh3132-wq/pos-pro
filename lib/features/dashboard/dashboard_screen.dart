@@ -35,7 +35,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       drawer: const PosNavigationDrawer(),
       bottomNavigationBar: const PosBottomNavigationBar(),
       appBar: AppBar(leading: const PosMenuButton(),
-        title: const Row(children: [
+        title: Row(children: [
           _BrandMark(size: 34, logoPath: logoPath),
           SizedBox(width: 10),
           Text('POS PRO'),
