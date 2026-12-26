@@ -17,6 +17,7 @@ class DashboardScreen extends StatelessWidget {
     _ActionTile(icon:Icons.table_bar,title:'Tables & halls',subtitle:'Manage halls, tables, seating and status',onTap:()=>context.go('/tables')),
     _ActionTile(icon:Icons.point_of_sale,title:'Cash drawer & shifts',subtitle:'Open or close a cashier shift',onTap:()=>context.go('/shifts')),
     _ActionTile(icon:Icons.bar_chart_rounded,title:'Sales reports',subtitle:'Daily sales, payments, discounts and bills',onTap:()=>context.go('/reports')),
+    _ActionTile(icon:Icons.inventory_2_outlined,title:'Inventory & expenses',subtitle:'Ingredients, recipes, suppliers, purchases and wastage',onTap:()=>context.go('/inventory')),
     const SizedBox(height:12),Text('Offline-first • Secure • Built for restaurants',textAlign:TextAlign.center,style:TextStyle(color:fg.withValues(alpha:.55),fontSize:12)),
    ])));
  }
