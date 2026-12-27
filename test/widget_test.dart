@@ -41,6 +41,6 @@ void main() {
     expect(find.text('Restaurant overview'), findsOneWidget);
     expect(find.text('Pending bills'), findsOneWidget);
     expect(find.text('Today expenses'), findsOneWidget);
-    expect(find.text(\"Today's sales by hour\"), findsOneWidget);
+    expect(find.text("Today's sales by hour"), findsOneWidget);
   });
 }
