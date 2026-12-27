@@ -130,7 +130,7 @@ class SecurityRepository {
       'created_at':DateTime.now().toUtc().toIso8601String(),
     });
   }
-  Future<void> addUser(String branchId,String name,String pin,String roleId) async {
+  Future<void> addUser(String branchId,String name,String pin,String roleId,{String? actorId}) async {
     final clean=name.trim();
     if(clean.isEmpty)throw ArgumentError('Staff ka naam zaroori hai.');
     if(pin.length<8||pin.length>64)throw ArgumentError('Password kam az kam 8 aur zyada se zyada 64 characters ka hona chahiye.');
@@ -147,7 +147,7 @@ class SecurityRepository {
           'display_name': clean, 'is_active': 1,
         });
       }
-      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_created','entity_type':'user','entity_id':id,'reason':'Staff account created','details_json':jsonEncode({'name':clean}),'created_at':now});
+      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'actor_id':actorId,'action':'staff_created','entity_type':'user','entity_id':id,'reason':'Staff account created','details_json':jsonEncode({'name':clean}),'created_at':now});
     });
   }
   Future<Map<String, Object?>?> authenticate(String userId, String pin) async {
@@ -167,7 +167,7 @@ class SecurityRepository {
     return rows.first;
   }
 
-  Future<void> active(String branchId,String userId,bool enabled) async {
+  Future<void> active(String branchId,String userId,bool enabled,{String? actorId}) async {
     final now=DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
       final rows=await txn.query('users',where:'id=? AND branch_id=?',whereArgs:[userId,branchId],limit:1);
@@ -177,16 +177,16 @@ class SecurityRepository {
         if((count.first['n'] as int)<=1)throw StateError('Aakhri active Owner deactivate nahi ho sakta.');
       }
       await txn.update('users',{'is_active':enabled?1:0},where:'id=?',whereArgs:[userId]);
-      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':enabled?'staff_activated':'staff_deactivated','entity_type':'user','entity_id':userId,'reason':'Staff status changed','created_at':now});
+      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'actor_id':actorId,'action':enabled?'staff_activated':'staff_deactivated','entity_type':'user','entity_id':userId,'reason':'Staff status changed','created_at':now});
     });
   }
-  Future<void> resetPassword(String branchId,String userId,String pin) async {
+  Future<void> resetPassword(String branchId,String userId,String pin,{String? actorId}) async {
     if(pin.length<8||pin.length>64)throw ArgumentError('Password kam az kam 8 aur zyada se zyada 64 characters ka hona chahiye.');
     final now=DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
       final n=await txn.update('users',{'pin_hash':_hash(pin)},where:'id=? AND branch_id=?',whereArgs:[userId,branchId]);
       if(n==0)throw StateError('Staff account nahi mila.');
-      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_password_reset','entity_type':'user','entity_id':userId,'reason':'Staff password reset','created_at':now});
+      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'actor_id':actorId,'action':'staff_password_reset','entity_type':'user','entity_id':userId,'reason':'Staff password reset','created_at':now});
     });
   }
   Future<Map<String, Object?>?> activeShiftUser(String branchId) async {
@@ -311,15 +311,23 @@ class SecurityRepository {
     });
   }
 
-  Future<void> createRole(String name) async {
+  Future<void> createRole(String name,{String? branchId,String? actorId}) async {
     final clean=name.trim();if(clean.isEmpty)throw ArgumentError('Role name zaroori hai.');
-    await database.raw.insert('roles',{'id':_uuid.v4(),'name':clean});
+    final id=_uuid.v4(), now=DateTime.now().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      await txn.insert('roles',{'id':id,'name':clean});
+      if(branchId!=null) await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'actor_id':actorId,'action':'role_created','entity_type':'role','entity_id':id,'reason':'Role created: '+clean,'details_json':jsonEncode({'roleName':clean}),'created_at':now});
+    });
   }
-  Future<void> setPermission(String roleId,String permissionId,bool enabled) async {
+  Future<void> setPermission(String roleId,String permissionId,bool enabled,{String? branchId,String? actorId}) async {
     final role=await database.raw.query('roles',where:'id=?',whereArgs:[roleId],limit:1);
     if(role.isNotEmpty&&role.first['name']=='Owner'&&!enabled)throw StateError('Owner permissions protected hain.');
     if(enabled){await database.raw.insert('role_permissions',{'role_id':roleId,'permission_id':permissionId},conflictAlgorithm:ConflictAlgorithm.ignore);}
     else{await database.raw.delete('role_permissions',where:'role_id=? AND permission_id=?',whereArgs:[roleId,permissionId]);}
+    if(branchId!=null){
+      final permission=await database.raw.query('permissions',columns:['code'],where:'id=?',whereArgs:[permissionId],limit:1);
+      await database.raw.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'actor_id':actorId,'action':enabled?'permission_granted':'permission_revoked','entity_type':'role','entity_id':roleId,'reason':'Permission '+(enabled?'granted':'revoked')+' for '+(role.isEmpty?'role':role.first['name'] as String),'details_json':jsonEncode({'permission':permission.isEmpty?permissionId:permission.first['code'],'enabled':enabled}),'created_at':DateTime.now().toUtc().toIso8601String()});
+    }
   }
   Future<bool> hasPermission(String userId,String code) async {
     final rows=await database.raw.rawQuery("""
