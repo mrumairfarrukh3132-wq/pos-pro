@@ -56,6 +56,8 @@ class SecurityRepository {
 
   Future<void> ensureDefaults(String branchId) async {
     await database.transaction((txn) async {
+      // Legacy demo accounts must never remain usable as staff logins.
+      await txn.rawUpdate("UPDATE users SET is_active = 0 WHERE branch_id = ? AND display_name LIKE 'DEMO • %'", [branchId]);
       for(final e in permissions.entries){
         await txn.insert('permissions',{'id':e.key,'code':e.key,'description':e.value},conflictAlgorithm:ConflictAlgorithm.ignore);
       }
@@ -111,7 +113,7 @@ class SecurityRepository {
   Future<void> addUser(String branchId,String name,String pin,String roleId) async {
     final clean=name.trim();
     if(clean.isEmpty)throw ArgumentError('Staff ka naam zaroori hai.');
-    if(pin.length<4||pin.length>6||!pin.codeUnits.every((x)=>x>=48&&x<=57))throw ArgumentError('PIN 4 se 6 digits ka hona chahiye.');
+    if(pin.length<8||pin.length>64)throw ArgumentError('Password kam az kam 8 aur zyada se zyada 64 characters ka hona chahiye.');
     final duplicate=await database.raw.query('users',where:'branch_id=? AND display_name=? COLLATE NOCASE AND is_active=1',whereArgs:[branchId,clean],limit:1);
     if(duplicate.isNotEmpty)throw StateError('Is naam ka active staff pehle se mojood hai.');
     final id=_uuid.v4(),now=DateTime.now().toUtc().toIso8601String();
@@ -159,12 +161,12 @@ class SecurityRepository {
     });
   }
   Future<void> resetPin(String branchId,String userId,String pin) async {
-    if(pin.length<4||pin.length>6||!pin.codeUnits.every((x)=>x>=48&&x<=57))throw ArgumentError('PIN 4 se 6 digits ka hona chahiye.');
+    if(pin.length<8||pin.length>64)throw ArgumentError('Password kam az kam 8 aur zyada se zyada 64 characters ka hona chahiye.');
     final now=DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
       final n=await txn.update('users',{'pin_hash':_hash(pin)},where:'id=? AND branch_id=?',whereArgs:[userId,branchId]);
       if(n==0)throw StateError('Staff account nahi mila.');
-      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_pin_reset','entity_type':'user','entity_id':userId,'reason':'Staff PIN reset','created_at':now});
+      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_password_reset','entity_type':'user','entity_id':userId,'reason':'Staff password reset','created_at':now});
     });
   }
   Future<Map<String, Object?>?> activeShiftUser(String branchId) async {
@@ -191,10 +193,8 @@ class SecurityRepository {
     String currentPin,
     String newPin,
   ) async {
-    bool valid(String pin) =>
-        pin.length >= 4 && pin.length <= 6 &&
-        pin.codeUnits.every((value) => value >= 48 && value <= 57);
-    if (!valid(newPin)) throw ArgumentError('New PIN 4 se 6 digits ka hona chahiye.');
+    bool valid(String password) => password.length >= 8 && password.length <= 64;
+    if (!valid(newPin)) throw ArgumentError('New password 8 se 64 characters ka hona chahiye.');
     final now = DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
       final rows = await txn.query(
@@ -215,17 +215,16 @@ class SecurityRepository {
       );
       await txn.insert('audit_logs', {
         'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': userId,
-        'action': 'own_pin_changed', 'entity_type': 'user', 'entity_id': userId,
-        'reason': 'Authenticated user changed own PIN',
+        'action': 'own_password_changed', 'entity_type': 'user', 'entity_id': userId,
+        'reason': 'Authenticated user changed own password',
         'created_at': now,
       });
     });
   }
 
   Future<void> changeOwnerPin(String branchId, String currentPin, String newPin) async {
-    bool valid(String pin) => pin.length >= 4 && pin.length <= 6 &&
-        pin.codeUnits.every((value) => value >= 48 && value <= 57);
-    if (!valid(newPin)) throw ArgumentError('New PIN must contain 4 to 6 digits.');
+    bool valid(String password) => password.length >= 8 && password.length <= 64;
+    if (!valid(newPin)) throw ArgumentError('New password must contain 8 to 64 characters.');
     final owners = await database.raw.rawQuery("""
       SELECT u.id, u.pin_hash FROM users u
       JOIN user_roles ur ON ur.user_id = u.id
@@ -243,8 +242,8 @@ class SecurityRepository {
           where: 'id = ? AND branch_id = ?', whereArgs: [owner['id'], branchId]);
       await txn.insert('audit_logs', {
         'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': owner['id'],
-        'action': 'owner_pin_changed', 'entity_type': 'user', 'entity_id': owner['id'],
-        'reason': 'Owner security PIN changed from restaurant settings', 'created_at': now,
+        'action': 'owner_password_changed', 'entity_type': 'user', 'entity_id': owner['id'],
+        'reason': 'Owner security password changed from restaurant settings', 'created_at': now,
       });
     });
   }
