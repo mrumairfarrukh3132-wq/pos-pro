@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/widgets/pos_motion.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/menu/menu_screen.dart';
 import 'features/settings/restaurant_settings_screen.dart';
@@ -34,11 +35,17 @@ CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
     reverseTransitionDuration: const Duration(milliseconds: 220),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(begin: const Offset(0, .025), end: Offset.zero).animate(curved),
-          child: child,
+      return DarkModeWipe(
+        animation: curved,
+        child: FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, .025), end: Offset.zero).animate(curved),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: .985, end: 1).animate(curved),
+              child: child,
+            ),
+          ),
         ),
       );
     },
