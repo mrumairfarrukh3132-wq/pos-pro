@@ -42,7 +42,7 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
       final db = await ref.read(posDatabaseProvider.future);
       final userId = await PosSessionStore.userId();
       if (userId == null) throw StateError('Please login again.');
-      await SecurityRepository(db).changeActiveUserPin(
+      await SecurityRepository(db).changeActiveUserPassword(
         branchId, userId, _currentPin.text, _newPin.text,
       );
       if (!mounted) return;
