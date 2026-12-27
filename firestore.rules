@@ -37,7 +37,8 @@ service cloud.firestore {
         allow list: if isOwner(businessId);
         allow create, update: if isOwner(businessId)
           && request.resource.data.uid == uid
-          && request.resource.data.branchIds is list;
+          && request.resource.data.branchIds is list
+          && request.resource.data.role in ['owner', 'pos', 'kitchen', 'display'];
         allow delete: if isOwner(businessId) && uid != request.auth.uid;
       }
 
@@ -64,8 +65,10 @@ service cloud.firestore {
             && uid == request.auth.uid
             && request.resource.data.uid == request.auth.uid
             && request.resource.data.status == 'pending'
+            && request.resource.data.requestedRole in ['pos', 'kitchen', 'display']
             && exists(/databases/$(database)/documents/businesses/$(businessId)/branches/$(branchId)/pairingInvites/$(request.resource.data.inviteId))
-            && get(/databases/$(database)/documents/businesses/$(businessId)/branches/$(branchId)/pairingInvites/$(request.resource.data.inviteId)).data.status == 'open';
+            && get(/databases/$(database)/documents/businesses/$(businessId)/branches/$(branchId)/pairingInvites/$(request.resource.data.inviteId)).data.status == 'open'
+            && get(/databases/$(database)/documents/businesses/$(businessId)/branches/$(branchId)/pairingInvites/$(request.resource.data.inviteId)).data.expiresAt > request.time;
           allow get, list: if isOwner(businessId);
           allow update, delete: if isOwner(businessId);
         }
