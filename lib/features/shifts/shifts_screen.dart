@@ -48,6 +48,11 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final profile = await ref.read(restaurantProfileProvider.future);
     final db = await ref.read(posDatabaseProvider.future);
     final repo = ShiftRepository(db);
+    final currentUserId = await PosSessionStore.userId();
+    if (currentUserId != null) {
+      final currentUsers = await db.raw.query('users', columns: ['display_name'], where: 'id = ? AND branch_id = ? AND is_active = 1', whereArgs: [currentUserId, profile.branchId], limit: 1);
+      if (currentUsers.isNotEmpty) _cashier.text = currentUsers.first['display_name'] as String? ?? _cashier.text;
+    }
     final drawer = await repo.loadDrawer(profile.branchId);
     final shift = await repo.loadOpenShift(drawer['id']! as String);
     final summary = shift == null ? null : await repo.cashSummary(shift['id']! as String);
