@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/database/database_provider.dart';
 import 'session_store.dart';
+import 'security_repository.dart';
+import '../settings/restaurant_profile_provider.dart';
 
 class AppEntryScreen extends ConsumerStatefulWidget {
   const AppEntryScreen({super.key});
@@ -20,13 +22,15 @@ class _AppEntryScreenState extends ConsumerState<AppEntryScreen> {
 
   Future<void> _route() async {
     try {
+      final profile = await ref.read(restaurantProfileProvider.future);
+      final db = await ref.read(posDatabaseProvider.future);
+      await SecurityRepository(db).ensureDefaults(profile.branchId);
       final userId = await PosSessionStore.userId();
       if (!mounted) return;
       if (userId == null) {
         context.go('/login');
         return;
       }
-      final db = await ref.read(posDatabaseProvider.future);
       final rows = await db.raw.rawQuery('''
         SELECT u.id, GROUP_CONCAT(r.name, ', ') AS roles
         FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id
