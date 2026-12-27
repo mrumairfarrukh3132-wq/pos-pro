@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'sync_repository.dart';
 
@@ -194,6 +195,7 @@ class FirebaseCloudSyncService {
           'createdAt': event['created_at'],
           'sourceDeviceId': localDeviceId,
           'sourceDeviceUid': uid,
+          'publishedAt': FieldValue.serverTimestamp(),
         });
       }
       await batch.commit();
@@ -201,7 +203,14 @@ class FirebaseCloudSyncService {
     }
 
     final collection = _branch(businessId, branchId).collection('events');
-    Query<Map<String, dynamic>> query = collection.orderBy('createdAt').limit(100);
+    final preferences = await SharedPreferences.getInstance();
+    final cursorKey = 'pos_pro_cloud_cursor_${businessId}_${branchId}';
+    final savedCursor = preferences.getString(cursorKey);
+    Query<Map<String, dynamic>> query = collection.orderBy('publishedAt').limit(100);
+    if (savedCursor != null) {
+      query = query.where('publishedAt',
+        isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime.parse(savedCursor)));
+    }
     QueryDocumentSnapshot<Map<String, dynamic>>? cursor;
     var received = 0;
     while (true) {
@@ -227,6 +236,10 @@ class FirebaseCloudSyncService {
           entry.key, branchId, entry.value,
         );
         received += accepted.length;
+      }
+      final publishedAt = page.docs.last.data()['publishedAt'];
+      if (publishedAt is Timestamp) {
+        await preferences.setString(cursorKey, publishedAt.toDate().toUtc().toIso8601String());
       }
       cursor = page.docs.last;
       if (page.docs.length < 100) break;
