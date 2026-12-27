@@ -43,6 +43,17 @@ class _ActivityHistoryScreenState extends ConsumerState<ActivityHistoryScreen> {
     } catch (e) { if (mounted) setState(() { error = e.toString(); loading = false; }); }
   }
 
+  Map<String,int> get kotVisitsByStaff {
+    final counts = <String,int>{};
+    for (final row in logs) {
+      if (row['action'] == 'screen_opened' && row['entity_id'] == '/kot') {
+        final name = (row['actor_name'] ?? 'Unknown staff').toString();
+        counts[name] = (counts[name] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }
+
   List<Map<String,Object?>> get visible {
     final q = search.text.trim().toLowerCase();
     return logs.where((row) {
@@ -51,6 +62,7 @@ class _ActivityHistoryScreenState extends ConsumerState<ActivityHistoryScreen> {
       final route = (row['entity_id'] ?? '').toString().toLowerCase();
       final actor = (row['actor_name'] ?? 'system').toString().toLowerCase();
       final details = (row['details_json'] ?? '').toString().toLowerCase();
+      final reason = (row['reason'] ?? '').toString().toLowerCase();
       final match = switch (filter) {
         'kot' => action.contains('kot') || route.contains('/kot'),
         'bill' => action.contains('bill') || action.contains('payment') || entity.contains('bill'),
@@ -59,7 +71,7 @@ class _ActivityHistoryScreenState extends ConsumerState<ActivityHistoryScreen> {
         'security' => action.contains('login') || action.contains('password') || action.contains('staff'),
         _ => true,
       };
-      return match && (q.isEmpty || ('$action $entity $route $actor $details').contains(q));
+      return match && (q.isEmpty || ('$action $entity $route $actor $details $reason').contains(q));
     }).toList();
   }
 
@@ -88,6 +100,14 @@ class _ActivityHistoryScreenState extends ConsumerState<ActivityHistoryScreen> {
           Card(child: ListTile(leading: const Icon(Icons.verified_user_rounded, size: 30),
             title: const Text('Staff activity record'),
             subtitle: Text(logs.length.toString() + ' latest events • Staff, screens and business activity'))),
+          if (kotVisitsByStaff.isNotEmpty) Card(child: ExpansionTile(
+            leading: const Icon(Icons.soup_kitchen_rounded),
+            title: const Text('KOT visits by staff'),
+            subtitle: const Text('How many times each staff member opened Kitchen Orders'),
+            children: kotVisitsByStaff.entries.map((entry) => ListTile(
+              dense: true, title: Text(entry.key), trailing: Text(entry.value.toString() + ' visits', style: const TextStyle(fontWeight: FontWeight.w800)),
+            )).toList(),
+          )),
           SearchExpand(expanded: true, controller: search, onChanged: (_) => setState(() {})),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 4, children: [
