@@ -9,6 +9,7 @@ import '../menu/menu_repository.dart';
 import '../settings/restaurant_profile_provider.dart';
 import '../security/session_store.dart';
 import '../../core/widgets/pos_navigation.dart';
+import '../../core/widgets/pos_motion.dart';
 import 'order_entry_repository.dart';
 
 class OrderTakerScreen extends ConsumerStatefulWidget {
@@ -274,22 +275,27 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final line in _cart)
-                    Row(
-                      children: [
-                        Expanded(child: Text('${line.quantity} × ${line.item.name}')),
-                        IconButton(
-                          onPressed: _sending ? null : () => setState(() {
-                            if (line.quantity > 1) { line.quantity--; } else { _cart.remove(line); }
-                          }),
-                          icon: const Icon(Icons.remove_circle_outline),
-                        ),
-                        IconButton(
-                          onPressed: _sending ? null : () => setState(() => line.quantity++),
-                          icon: const Icon(Icons.add_circle_outline),
-                        ),
-                        Text(_money(line.lineTotalMinor)),
-                      ],
-                    ),
+                    DeleteCollapse(visible: true, child: SwipeActionTile(
+                      key: ValueKey(line.item.id),
+                      onDismiss: () => setState(() => _cart.remove(line)),
+                      background: const Padding(padding: EdgeInsets.all(18), child: Icon(Icons.delete_outline_rounded, color: Colors.red)),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text('${line.quantity} × ${line.item.name}')),
+                          IconButton(
+                            onPressed: _sending ? null : () => setState(() {
+                              if (line.quantity > 1) { line.quantity--; } else { _cart.remove(line); }
+                            }),
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                          IconButton(
+                            onPressed: _sending ? null : () => setState(() => line.quantity++),
+                            icon: const Icon(Icons.add_circle_outline),
+                          ),
+                          Text(_money(line.lineTotalMinor)),
+                        ],
+                      ),
+                    )),
                   const Divider(),
                   Row(children: [
                     OutlinedButton.icon(
