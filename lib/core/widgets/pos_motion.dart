@@ -164,8 +164,8 @@ class _VelocityTiltCardState extends State<VelocityTiltCard>{
     x=((event.localPosition.dx/width)-.5).clamp(-.08,.08).toDouble();
     y=((event.localPosition.dy/height)-.5).clamp(-.08,.08).toDouble();
   }),
-  onPointerUp:(_)=>setState(()=>{x=0,y=0}),
-  onPointerCancel:(_)=>setState(()=>{x=0,y=0}),
+  onPointerUp:(_)=>setState(() { x=0; y=0; }),
+  onPointerCancel:(_)=>setState(() { x=0; y=0; }),
   child:AnimatedContainer(duration:const Duration(milliseconds:180),transform:Matrix4.identity()..setEntry(3,2,.001)..rotateX(y)..rotateY(x),child:widget.child)));
 }
 
