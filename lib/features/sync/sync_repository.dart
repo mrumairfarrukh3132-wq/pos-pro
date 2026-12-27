@@ -51,6 +51,29 @@ class SyncRepository {
 
   Future<List<Map<String, Object?>>> devices(String branchId) => database.raw.query('devices', where: 'branch_id=?', whereArgs: [branchId], orderBy: 'device_name COLLATE NOCASE');
 
+  /// Returns the stable local device ID also used by SyncOutbox.
+  Future<String> localDeviceId(String branchId, {String name = 'This device'}) async {
+    final preferences = await SharedPreferences.getInstance();
+    final key = 'pos_pro_local_sync_device_id_$branchId';
+    var id = preferences.getString(key);
+    if (id == null || id.isEmpty) {
+      id = _uuid.v4();
+      await preferences.setString(key, id);
+    }
+    final rows = await database.raw.query('devices',
+      where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId], limit: 1);
+    if (rows.isEmpty) {
+      await database.raw.insert('devices', {
+        'id': id,
+        'branch_id': branchId,
+        'device_name': name,
+        'device_role': 'pos',
+        'last_seen_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+    return id;
+  }
+
   Future<void> removeDevice(String branchId, String deviceId) async {
     final pending = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM sync_outbox WHERE device_id=? AND synced_at IS NULL', [deviceId]);
     if ((pending.first['n'] as int) > 0) throw StateError('Is device ke pending sync events pehle sync karein.');
