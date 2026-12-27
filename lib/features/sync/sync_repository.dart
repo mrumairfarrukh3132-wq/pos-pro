@@ -274,6 +274,10 @@ class SyncRepository {
         if (item == null) return false;
         final order = await find('orders', item['order_id']);
         return order?['branch_id'] == branchId;
+      case 'bill_orders':
+        final bill = await find('bills', row['bill_id']);
+        final order = await find('orders', row['order_id']);
+        return bill?['branch_id'] == branchId && order?['branch_id'] == branchId;
       case 'bill_items':
       case 'bill_adjustments':
       case 'payments':
