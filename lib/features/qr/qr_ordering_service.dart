@@ -190,7 +190,183 @@ class QrOrderingService {
     final branchId = table['branch_id'] as String;
     final tableId = table['table_id'] as String;
     final requestId = fields['request_id'] ?? '';
-    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(requestId)) {
+    if (!RegExp(r'^[0-9a-fA-F-]{36} = _uuid.v4();
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    final orderNo = await database.transaction((txn) async {
+      final duplicate = await txn.query(
+        'app_settings',
+        where: 'branch_id = ? AND setting_key = ?',
+        whereArgs: [branchId, 'qr_request:$requestId'],
+        limit: 1,
+      );
+      if (duplicate.isNotEmpty) {
+        return int.tryParse(duplicate.first['setting_value'] as String? ?? '') ?? 0;
+      }
+      final tableRows = await txn.rawQuery("""
+        SELECT t.id FROM dining_tables t JOIN halls h ON h.id=t.hall_id
+        WHERE t.id=? AND h.branch_id=? AND t.status!='cleaning' LIMIT 1
+      """, [tableId, branchId]);
+      if (tableRows.isEmpty) throw StateError('Table no longer exists.');
+      final next = await txn.rawQuery(
+        'SELECT COALESCE(MAX(order_no),0)+1 AS next_no FROM orders WHERE branch_id=?',
+        [branchId],
+      );
+      final number = next.first['next_no'] as int;
+      var departmentRows = await txn.query(
+        'kitchen_departments', columns: ['id'],
+        where: 'branch_id=?', whereArgs: [branchId],
+      );
+      if (departmentRows.isEmpty) {
+        await txn.insert('kitchen_departments', {
+          'id': _uuid.v4(), 'branch_id': branchId, 'name': 'Main Kitchen',
+        });
+        departmentRows = await txn.query('kitchen_departments',
+          columns: ['id'], where: 'branch_id=?', whereArgs: [branchId]);
+      }
+      final departments = departmentRows.map((row) => row['id'] as String).toSet();
+      final fallback = departments.first;
+      await txn.insert('orders', {
+        'id': orderId, 'branch_id': branchId, 'order_no': number,
+        'order_type': 'dine_in', 'table_id': tableId,
+        'status': 'open', 'source': 'qr', 'opened_at': now, 'updated_at': now,
+      });
+      final grouped = <String, List<({String id, int qty})>>{};
+      for (final selection in selections) {
+        final menuRows = await txn.rawQuery("""
+          SELECT m.id, m.name, m.kitchen_department_id, m.prep_time_minutes,
+            COALESCE(
+              (SELECT p.price_minor FROM item_prices p
+               WHERE p.item_id=m.id AND p.channel='dine_in'
+               ORDER BY p.effective_from DESC LIMIT 1),
+              (SELECT v.price_minor FROM item_variants v
+               WHERE v.item_id=m.id AND v.is_active=1 LIMIT 1),
+              0
+            ) AS price_minor
+          FROM menu_items m WHERE m.id=? AND m.branch_id=? AND m.is_available=1
+          LIMIT 1
+        """, [selection.id, branchId]);
+        if (menuRows.isEmpty || (menuRows.first['price_minor'] as int) <= 0) {
+          throw StateError('Menu item unavailable. Please refresh the menu.');
+        }
+        final item = menuRows.first;
+        final itemId = _uuid.v4();
+        await txn.insert('order_items', {
+          'id': itemId, 'order_id': orderId, 'menu_item_id': item['id'],
+          'item_name_snapshot': item['name'], 'qty_milli': selection.qty * 1000,
+          'unit_price_minor': item['price_minor'], 'discount_minor': 0,
+          'tax_minor': 0, 'status': 'new', 'prep_time_minutes': item['prep_time_minutes'] as int? ?? 15, 'added_at': now,
+        });
+        final requested = item['kitchen_department_id'] as String?;
+        final department = requested != null && departments.contains(requested) ? requested : fallback;
+        grouped.putIfAbsent(department, () => []).add((id: itemId, qty: selection.qty * 1000));
+      }
+      final ticketIds = <String>[];
+      for (final entry in grouped.entries) {
+        final ticketNumber = await txn.rawQuery(
+          'SELECT COALESCE(MAX(ticket_no),0)+1 AS next_no FROM kot_tickets WHERE department_id=?',
+          [entry.key],
+        );
+        final ticketId = _uuid.v4();
+        ticketIds.add(ticketId);
+        await txn.insert('kot_tickets', {
+          'id': ticketId, 'order_id': orderId,
+          'ticket_no': ticketNumber.first['next_no'],
+          'department_id': entry.key, 'status': 'pending',
+          'created_at': now, 'sent_at': now,
+        });
+        for (final item in entry.value) {
+          await txn.insert('kot_items', {
+            'id': _uuid.v4(), 'kot_ticket_id': ticketId,
+            'order_item_id': item.id, 'qty_milli': item.qty, 'status': 'pending',
+          });
+        }
+      }
+      await txn.update('dining_tables', {'status': 'occupied'}, where: 'id=?', whereArgs: [tableId]);
+      await txn.insert('app_settings', {
+        'id': _uuid.v4(), 'branch_id': branchId,
+        'setting_key': 'qr_request:$requestId', 'setting_value': number.toString(),
+        'updated_at': now,
+      });
+      await SyncOutbox.enqueue(
+        txn, branchId: branchId, aggregateType: 'qr_self_order',
+        aggregateId: orderId,
+        tables: {
+          'orders': await txn.query('orders', where: 'id=?', whereArgs: [orderId]),
+          'menu_items': await txn.query('menu_items',
+            where: 'id IN (SELECT menu_item_id FROM order_items WHERE order_id=?)',
+            whereArgs: [orderId]),
+          'categories': await txn.rawQuery(
+            'SELECT DISTINCT c.* FROM categories c JOIN menu_items m ON m.category_id=c.id JOIN order_items oi ON oi.menu_item_id=m.id WHERE oi.order_id=?',
+            [orderId]),
+          'kitchen_departments': await txn.query('kitchen_departments',
+            where: 'branch_id=?', whereArgs: [branchId]),
+          'order_items': await txn.query('order_items', where: 'order_id=?', whereArgs: [orderId]),
+          'kot_tickets': await txn.query('kot_tickets', where: 'order_id=?', whereArgs: [orderId]),
+          'kot_items': [
+            for (final id in ticketIds)
+              ...await txn.query('kot_items', where: 'kot_ticket_id=?', whereArgs: [id]),
+          ],
+          'halls': await txn.rawQuery('SELECT h.* FROM halls h JOIN dining_tables t ON t.hall_id=h.id WHERE t.id=?', [tableId]),
+          'dining_tables': await txn.query('dining_tables', where: 'id=?', whereArgs: [tableId]),
+        },
+      );
+      return number;
+    });
+
+    final confirmation = orderNo == 0
+      ? '<h1>Order already received</h1><p>Aap ka order pehle hi receive ho chuka hai. Your order was already received.</p>'
+      : '<h1>Order received • #$orderNo</h1><p>Aap ka order kitchen ko bhej diya gaya hai. Ab aap khud isay cancel ya change nahi kar sakte.</p><p>Your order has been sent to the kitchen. You cannot cancel or change it yourself after submission.</p>';
+    _respond(request, HttpStatus.ok, _html('Order confirmation', confirmation));
+  }
+
+  void _respond(HttpRequest request, int status, String html) {
+    request.response.statusCode = status;
+    request.response.headers.contentType = ContentType.html;
+    request.response.headers.set('X-Content-Type-Options', 'nosniff');
+    request.response.headers.set('Cache-Control', 'no-store');
+    request.response.write(html);
+    request.response.close();
+  }
+
+  String _html(String title, String body) => '''
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${_escape(title)}</title><style>
+:root{color-scheme:light}body{font-family:system-ui,Arial,sans-serif;background:#f4f4f8;color:#20202a;margin:0;padding:16px}
+main{max-width:680px;margin:0 auto;background:white;padding:20px;border-radius:18px;box-shadow:0 5px 25px #0001}
+header{background:#28234f;color:white;padding:18px;border-radius:14px;margin-bottom:16px}
+header h1{margin:0 0 6px}header p{margin:0;color:#dedcff}
+.notice{background:#fff4dc;border:1px solid #e8c36d;border-radius:12px;padding:14px;margin:14px 0;line-height:1.5}
+h2{font-size:18px;margin-top:22px}.item{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #eee;padding:12px 0}
+.item small{display:block;color:#666;margin:4px 0}.item strong{display:block;margin-top:4px}
+input[type=number]{width:64px;padding:10px;border:1px solid #bbb;border-radius:8px;font-size:16px}
+button{width:100%;margin-top:20px;padding:15px;border:0;border-radius:10px;background:#5146b8;color:white;font-size:17px;font-weight:700}
+</style></head><body><main>$body</main></body></html>
+''';
+
+  bool _isPrivateIpv4(String address) {
+    final parts = address.split('.').map(int.tryParse).toList();
+    if (parts.length != 4 || parts.any((part) => part == null || part < 0 || part > 255)) {
+      return false;
+    }
+    final a = parts[0]!;
+    final b = parts[1]!;
+    return a == 10 || (a == 192 && b == 168) ||
+      (a == 172 && b >= 16 && b <= 31) ||
+      (a == 100 && b >= 64 && b <= 127);
+  }
+
+  String _escape(String value) => value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+).hasMatch(requestId)) {
+      throw ArgumentError('Order form expire ho gaya. Menu refresh karke dobara try karein.');
+    }
     final orderId = _uuid.v4();
     final now = DateTime.now().toUtc().toIso8601String();
 
