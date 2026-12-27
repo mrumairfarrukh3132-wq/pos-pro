@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -24,6 +25,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
   String? _userId;
   bool _loading = true;
   bool _sending = false;
+  String? _lastShareText;
   String? _error;
   final List<CartLine> _cart = [];
 
@@ -87,6 +89,29 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
     });
   }
 
+  String _shareText({int? orderNo}) {
+    final table = _tables.where((row) => row['id'] == _tableId).toList();
+    final tableLabel = table.isEmpty ? 'Table not selected' : '${table.first['hall_name']} • ${table.first['name']}';
+    final itemLines = _cart.map((line) =>
+      '${line.quantity} × ${line.item.name}${line.variant == null ? '' : ' • ${line.variant!.name}'} = ${_money(line.lineTotalMinor)}').join('\\n');
+    return [
+      'POS PRO — WAITER ORDER',
+      if (orderNo != null) 'Order #$orderNo',
+      'Table: $tableLabel',
+      '',
+      itemLines,
+      '',
+      'Total: ${_money(_cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor))}',
+      'Status: Sent to kitchen • Payment pending',
+    ].join('\\n');
+  }
+
+  Future<void> _share([String? message]) async {
+    final text = message ?? _lastShareText ?? _shareText();
+    if (text.trim().isEmpty) return;
+    await Share.share(text, subject: 'POS PRO waiter order');
+  }
+
   Future<void> _send() async {
     if (_tableId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -97,6 +122,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
     if (_cart.isEmpty || _repository == null || _menu == null || _userId == null) return;
     setState(() => _sending = true);
     try {
+      final shareDraft = _shareText();
       final orderNo = await _repository!.sendToKitchen(
         branchId: _menu!.branchId,
         userId: _userId!,
@@ -105,6 +131,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
       );
       if (!mounted) return;
       setState(() {
+        _lastShareText = shareDraft.replaceFirst('POS PRO — WAITER ORDER', 'POS PRO — WAITER ORDER #$orderNo');
         _cart.clear();
         _tableId = null;
         _sending = false;
@@ -206,6 +233,15 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
               ],
             ),
           ),
+          if (_cart.isEmpty && _lastShareText != null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                onPressed: () => _share(),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('Share last sent order'),
+              )),
+            ),
           if (_cart.isNotEmpty)
             Container(
               padding: const EdgeInsets.all(12),
@@ -234,16 +270,21 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
                       ],
                     ),
                   const Divider(),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
+                  Row(children: [
+                    OutlinedButton.icon(
+                      onPressed: _sending ? null : () => _share(_shareText()),
+                      icon: const Icon(Icons.share_outlined),
+                      label: const Text('Share'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: FilledButton.icon(
                       onPressed: _sending || _cart.isEmpty ? null : _send,
                       icon: _sending
                         ? const SizedBox(width: 18,height: 18,child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.send_rounded),
                       label: Text(_sending ? 'Sending KOT...' : 'Send order to kitchen'),
-                    ),
-                  ),
+                    )),
+                  ]),
                 ],
               ),
             ),
