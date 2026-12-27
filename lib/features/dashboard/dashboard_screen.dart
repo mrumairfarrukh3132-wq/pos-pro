@@ -39,11 +39,10 @@ class DashboardScreen extends ConsumerWidget {
           const Text('POS PRO'),
         ]),
         actions: [
-          IconButton(
-            tooltip: 'Search POS PRO',
+          Tooltip(message: 'Search POS PRO', child: MagneticButton(
             onPressed: () => PosQuickSearch.show(context),
-            icon: const Icon(Icons.search_rounded),
-          ),
+            child: const Padding(padding: EdgeInsets.all(12), child: Icon(Icons.search_rounded)),
+          )),
           IconButton(
             tooltip: 'Refresh dashboard',
             onPressed: () => ref.invalidate(dashboardMetricsProvider),
@@ -75,8 +74,7 @@ class DashboardScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Restaurant overview',
-                              style: theme.textTheme.titleLarge),
+                          TextDecodeReveal(text: 'Restaurant overview', style: theme.textTheme.titleLarge),
                           const SizedBox(height: 3),
                           Text('Your business at a glance',
                               style: theme.textTheme.bodySmall?.copyWith(color: muted)),
@@ -128,6 +126,10 @@ class DashboardScreen extends ConsumerWidget {
                   ],
                 ),
                 if (data != null) ...[
+                  ToastStack(children: [
+                    if (data.pendingBills > 0) Card(color: theme.colorScheme.errorContainer, child: ListTile(dense: true, leading: const Icon(Icons.pending_actions_rounded), title: Text(data.pendingBills.toString() + ' bills waiting for settlement'))),
+                    if (data.runningOrders > 0) Card(color: theme.colorScheme.tertiaryContainer, child: ListTile(dense: true, leading: const Icon(Icons.soup_kitchen_rounded), title: Text(data.runningOrders.toString() + ' orders currently in progress'))),
+                  ]),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -145,7 +147,7 @@ class DashboardScreen extends ConsumerWidget {
                     ]),
                   ),
                   const SizedBox(height: 8),
-                  _HourlySalesCard(data: data),
+                  _DashboardInsightCarousel(data: data),
                 ],
                 const SizedBox(height: 22),
                 Row(children: [
@@ -232,7 +234,7 @@ class _MetricCard extends StatelessWidget {
   final Color tint;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => VelocityTiltCard(child: Card(
     child: Padding(
       padding: const EdgeInsets.all(13),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start,
@@ -250,7 +252,46 @@ class _MetricCard extends StatelessWidget {
         ]),
       ]),
     ),
-  );
+  ));
+}
+
+class _DashboardInsightCarousel extends StatefulWidget {
+  const _DashboardInsightCarousel({required this.data});
+  final DashboardMetrics data;
+  @override
+  State<_DashboardInsightCarousel> createState() => _DashboardInsightCarouselState();
+}
+
+class _DashboardInsightCarouselState extends State<_DashboardInsightCarousel> {
+  late final PageController _controller = PageController(viewportFraction: 1);
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => SizedBox(height: 190, child: CarouselDepth(
+    controller: _controller,
+    children: [
+      _HourlySalesCard(data: widget.data),
+      Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text('Business snapshot', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.data.formattedSales, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+              const Text('Today sales'),
+            ])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.data.ordersToday.toString(), style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+              const Text('Orders today'),
+            ])),
+          ]),
+          const SizedBox(height: 12),
+          const Text('Swipe to view hourly sales and business snapshot.'),
+        ],
+      ))),
+    ],
+  ));
 }
 
 class _HourlySalesCard extends StatelessWidget {
