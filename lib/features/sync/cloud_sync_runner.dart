@@ -43,9 +43,11 @@ class _CloudSyncRunnerState extends ConsumerState<CloudSyncRunner>
   }
 
   Future<void> _syncOnce() async {
-    if (_running || !_foreground || !FirebaseBootstrap.isReady) return;
+    if (_running || !_foreground) return;
     _running = true;
     try {
+      if (!FirebaseBootstrap.isReady) await FirebaseBootstrap.initialize();
+      if (!FirebaseBootstrap.isReady) return;
       final profile = await ref.read(restaurantProfileProvider.future);
       final service = FirebaseCloudSyncService();
       final member = await service.membership(profile.businessId);
