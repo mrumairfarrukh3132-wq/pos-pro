@@ -1,7 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 class DatabaseMigrations {
-  static const int latestVersion = 5;
+  static const int latestVersion = 6;
 
   static Future<void> upgrade(
     DatabaseExecutor database,
@@ -38,6 +38,16 @@ class DatabaseMigrations {
       await database.execute('ALTER TABLE sync_inbox ADD COLUMN payload_json TEXT');
       await database.execute('ALTER TABLE sync_inbox ADD COLUMN aggregate_type TEXT');
       await database.execute('ALTER TABLE sync_inbox ADD COLUMN aggregate_id TEXT');
+    }
+    if (oldVersion < 6 && newVersion >= 6) {
+      await database.execute('ALTER TABLE menu_items ADD COLUMN prep_time_minutes INTEGER NOT NULL DEFAULT 15');
+      await database.execute('ALTER TABLE order_items ADD COLUMN prep_time_minutes INTEGER NOT NULL DEFAULT 15');
+      await database.execute("ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'pos'");
+      await database.execute('''CREATE TABLE bill_orders (
+        bill_id TEXT NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
+        order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+        PRIMARY KEY(bill_id, order_id), UNIQUE(order_id)
+      )''');
     }
   }
 }
