@@ -119,7 +119,7 @@ class HoldToConfirm extends StatefulWidget {
 class _HoldToConfirmState extends State<HoldToConfirm> with SingleTickerProviderStateMixin{
  late final AnimationController controller=AnimationController(vsync:this,duration:widget.holdDuration)..addStatusListener((s){if(s==AnimationStatus.completed)widget.onConfirmed();});
  @override void dispose(){controller.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>GestureDetector(onLongPressStart:(_)=>controller.forward(),onLongPressEnd:(_)=>controller.reverse(),child:Stack(alignment:Alignment.center,children:[widget.label,Positioned.fill(child:IgnorePointer(child:LinearProgressIndicator(value:controller.value,backgroundColor:Colors.transparent))))]));
+ @override Widget build(BuildContext context)=>GestureDetector(onLongPressStart:(_)=>controller.forward(),onLongPressEnd:(_)=>controller.reverse(),child:Stack(alignment:Alignment.center,children:[widget.label,Positioned.fill(child:IgnorePointer(child:LinearProgressIndicator(value:controller.value,backgroundColor:Colors.transparent)))]));
 }
 
 class ButtonToProgress extends StatelessWidget {
