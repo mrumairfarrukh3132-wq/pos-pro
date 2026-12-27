@@ -1,0 +1,27 @@
+name: Deploy POS PRO Firestore Rules
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate deployment secret
+        env:
+          FIREBASE_SERVICE_ACCOUNT_POS_PRO: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_POS_PRO }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_POS_PRO" ]; then
+            echo "::error::Add FIREBASE_SERVICE_ACCOUNT_POS_PRO repository secret before deploying."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_POS_PRO" > "$RUNNER_TEMP/firebase-service-account.json"
+          python3 -m json.tool "$RUNNER_TEMP/firebase-service-account.json" >/dev/null
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+      - name: Deploy Firestore security rules
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
+        run: firebase deploy --only firestore:rules --project pos-pro-c4c07 --non-interactive
