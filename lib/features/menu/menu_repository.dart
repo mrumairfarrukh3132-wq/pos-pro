@@ -54,6 +54,7 @@ class MenuRepository {
     final branches = await db.query('branches', limit: 1);
     if (branches.isEmpty) throw StateError('Restaurant profile is not initialized.');
     final branchId = branches.first['id']! as String;
+    await _ensureCategoryStations(branchId);
     final departmentRows = await db.query('kitchen_departments',
       where: 'branch_id = ?', whereArgs: [branchId], orderBy: 'name COLLATE NOCASE');
     final categoryRows = await db.query('categories',
@@ -109,9 +110,45 @@ class MenuRepository {
   Future<void> addCategory(String branchId, String name) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Category name is required.');
-    await database.raw.insert('categories', {
-      'id': _uuid.v4(), 'branch_id': branchId, 'name': clean,
-      'sort_order': DateTime.now().millisecondsSinceEpoch, 'is_active': 1,
+    await database.transaction((txn) async {
+      final existing = await txn.query('categories',
+        columns: ['id'], where: 'branch_id = ? AND name = ? COLLATE NOCASE',
+        whereArgs: [branchId, clean], limit: 1);
+      if (existing.isNotEmpty) throw ArgumentError('This category already exists.');
+      final categoryId = _uuid.v4();
+      final departmentId = _uuid.v4();
+      await txn.insert('categories', {
+        'id': categoryId, 'branch_id': branchId, 'name': clean,
+        'sort_order': DateTime.now().millisecondsSinceEpoch, 'is_active': 1,
+      });
+      await txn.insert('kitchen_departments', {
+        'id': departmentId, 'branch_id': branchId, 'name': clean,
+      });
+    });
+  }
+
+  Future<void> _ensureCategoryStations(String branchId) async {
+    await database.transaction((txn) async {
+      final categories = await txn.query('categories',
+        where: 'branch_id = ? AND is_active = 1', whereArgs: [branchId]);
+      for (final category in categories) {
+        final name = (category['name'] as String? ?? '').trim();
+        if (name.isEmpty) continue;
+        var departments = await txn.query('kitchen_departments',
+          columns: ['id'], where: 'branch_id = ? AND name = ? COLLATE NOCASE',
+          whereArgs: [branchId, name], limit: 1);
+        if (departments.isEmpty) {
+          final id = _uuid.v4();
+          await txn.insert('kitchen_departments', {
+            'id': id, 'branch_id': branchId, 'name': name,
+          });
+          departments = [{'id': id}];
+        }
+        await txn.update('menu_items',
+          {'kitchen_department_id': departments.first['id']},
+          where: 'branch_id = ? AND category_id = ?',
+          whereArgs: [branchId, category['id']]);
+      }
     });
   }
 
@@ -132,11 +169,29 @@ class MenuRepository {
     }
     final itemId = id ?? _uuid.v4();
     await database.transaction((txn) async {
+      String? resolvedDepartmentId;
+      if (categoryId.isNotEmpty) {
+        final categoryRows = await txn.query('categories',
+          columns: ['name'], where: 'id = ? AND branch_id = ?', whereArgs: [categoryId, branchId], limit: 1);
+        if (categoryRows.isEmpty) throw ArgumentError('Selected category does not belong to this branch.');
+        final categoryName = categoryRows.first['name']! as String;
+        final stationRows = await txn.query('kitchen_departments',
+          columns: ['id'], where: 'branch_id = ? AND name = ? COLLATE NOCASE',
+          whereArgs: [branchId, categoryName], limit: 1);
+        if (stationRows.isEmpty) {
+          resolvedDepartmentId = _uuid.v4();
+          await txn.insert('kitchen_departments', {
+            'id': resolvedDepartmentId, 'branch_id': branchId, 'name': categoryName,
+          });
+        } else {
+          resolvedDepartmentId = stationRows.first['id']! as String;
+        }
+      }
       if (id == null) {
         await txn.insert('menu_items', {
           'id': itemId, 'branch_id': branchId,
           'category_id': categoryId.isEmpty ? null : categoryId,
-          'kitchen_department_id': kitchenDepartmentId,
+          'kitchen_department_id': resolvedDepartmentId ?? kitchenDepartmentId,
           'name': clean, 'description': description.trim(),
           'is_available': available ? 1 : 0,
           'prep_time_minutes': prepTimeMinutes,
