@@ -20,6 +20,29 @@ jobs:
           cache: true
       - name: Generate Android platform scaffolding
         run: flutter create . --platforms=android --org com.pospro
+      - name: Configure Firebase Android app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing GOOGLE_SERVICES_JSON GitHub Actions secret."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path('android/app/google-services.json').read_text())
+          project = config.get('project_info', {}).get('project_id')
+          clients = config.get('client', [])
+          packages = [c.get('client_info', {}).get('android_client_info', {}).get('package_name') for c in clients]
+          if project != 'pos-pro-c4c07': raise SystemExit(f'Unexpected Firebase project: {project}')
+          if 'com.pospro.pos_pro' not in packages: raise SystemExit('Firebase Android package mismatch')
+          print('Firebase config validated for POS PRO.')
+          PY
+          sed -i '/^plugins {/a\\    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
+          sed -i '/^plugins {/a\\    id("com.google.gms.google-services")' android/app/build.gradle.kts
       - name: Configure Android printer permissions
         run: |
           python3 - <<'PY'
