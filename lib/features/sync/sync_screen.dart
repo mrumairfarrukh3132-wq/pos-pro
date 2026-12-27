@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import '../../core/firebase/firebase_bootstrap.dart';
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'sync_repository.dart';
+import 'firebase_cloud_sync_service.dart';
 import 'sync_transport.dart';
 import '../../core/widgets/pos_navigation.dart';
 
@@ -27,6 +30,8 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
   String? _hostAddress;
   String? _hostToken;
   String? _hostDeviceName;
+  Map<String, dynamic>? cloudMembership;
+  String? cloudMessage;
   @override void initState(){super.initState(); refresh();}
   Future<void> refresh() async {
     try {
@@ -37,8 +42,13 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       final ds=await repo.devices(profile.branchId);
       final sum=await repo.summary(profile.branchId);
       final openConflicts=await repo.conflicts();
+      Map<String, dynamic>? membership;
+      if (FirebaseBootstrap.isReady) {
+        try { membership = await FirebaseCloudSyncService().membership(profile.businessId); }
+        catch (_) { membership = null; }
+      }
       if(!mounted)return;
-      setState((){businessId=profile.businessId;branchId=profile.branchId;branches=bs;devices=ds;totals=sum;conflicts=openConflicts;error=null;});
+      setState((){businessId=profile.businessId;branchId=profile.branchId;branches=bs;devices=ds;totals=sum;conflicts=openConflicts;cloudMembership=membership;error=null;});
     } catch(e){if(mounted)setState(()=>error=e.toString());}
   }
   Future<void> run(Future<void> Function(SyncRepository) action) async {
@@ -154,6 +164,149 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     super.dispose();
   }
 
+  Future<void> claimCloudOwner() async {
+    if (businessId == null || branchId == null) return;
+    await run((_) async {
+      final profile = await ref.read(restaurantProfileProvider.future);
+      final selected = branches.firstWhere((b) => b['id'] == branchId);
+      await FirebaseCloudSyncService().claimOwner(
+        businessId: businessId!, branchId: branchId!,
+        businessName: profile.name, branchName: selected['name'] as String,
+      );
+      cloudMessage = 'This installation is now the cloud owner for this business.';
+    });
+  }
+
+  Future<void> createCloudInvite() async {
+    if (businessId == null || branchId == null) return;
+    setState(() => busy = true);
+    try {
+      final code = await FirebaseCloudSyncService().createPairingInvite(
+        businessId: businessId!, branchId: branchId!,
+      );
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Owner pairing invitation'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          QrImageView(data: code, size: 210),
+          const Text('QR scan ya code copy karke doosre POS PRO device par enter karein. Code 15 minutes mein expire ho jayega.'),
+          const SizedBox(height: 8),
+          SelectableText(code, textAlign: TextAlign.center),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.check), label: const Text('Close'))),
+        ])),
+      ));
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> requestCloudPairing() async {
+    final code = TextEditingController();
+    final name = TextEditingController(text: 'POS device');
+    var role = 'pos';
+    final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Join owner-approved branch'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: code, decoration: const InputDecoration(labelText: 'Pairing code')),
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Device name')),
+          DropdownButtonFormField<String>(
+            value: role, decoration: const InputDecoration(labelText: 'Requested role'),
+            items: const [
+              DropdownMenuItem(value: 'pos', child: Text('POS terminal')),
+              DropdownMenuItem(value: 'kitchen', child: Text('Kitchen display')),
+              DropdownMenuItem(value: 'display', child: Text('Customer display')),
+            ],
+            onChanged: (v) { if (v != null) setDialog(() => role = v); },
+          ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Request approval')),
+        ],
+      )));
+    if (ok == true) {
+      try {
+        final parts = code.text.trim().split('|');
+        if (parts.length != 3 || parts[0] != businessId || parts[1] != branchId) {
+          throw StateError('Dono phones par same restaurant database honi chahiye. Pehle owner phone se backup restore karein, phir pairing code enter karein.');
+        }
+        await FirebaseCloudSyncService().requestPairing(
+          code: code.text, deviceName: name.text, role: role,
+        );
+        if (mounted) setState(() => cloudMessage = 'Request sent. Owner approval ke baad Refresh karein.');
+      } catch (e) {
+        if (mounted) setState(() => error = e.toString());
+      }
+    }
+    code.dispose();
+    name.dispose();
+    await refresh();
+  }
+
+  Future<void> reviewCloudRequests() async {
+    if (businessId == null || branchId == null) return;
+    setState(() => busy = true);
+    try {
+      final requests = await FirebaseCloudSyncService().pendingRequests(
+        businessId: businessId!, branchId: branchId!,
+      );
+      if (!mounted) return;
+      if (requests.isEmpty) {
+        setState(() => cloudMessage = 'No pending device requests.');
+        return;
+      }
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Approve new devices'),
+        content: SizedBox(width: 360, child: ListView(
+          shrinkWrap: true,
+          children: requests.map((request) => ListTile(
+            leading: const Icon(Icons.devices),
+            title: Text((request['deviceName'] ?? 'POS device').toString()),
+            subtitle: Text('Requested role: ' + (request['requestedRole'] ?? 'pos').toString()),
+            trailing: IconButton(
+              icon: const Icon(Icons.verified_user),
+              tooltip: 'Approve device',
+              onPressed: () async {
+                Navigator.pop(ctx);
+                try {
+                  await FirebaseCloudSyncService().approveRequest(
+                    businessId: businessId!, branchId: branchId!,
+                    deviceUid: request['id'] as String,
+                  );
+                  if (mounted) setState(() => cloudMessage = 'Device approved. It can now sync this branch.');
+                  await refresh();
+                } catch (e) {
+                  if (mounted) setState(() => error = e.toString());
+                }
+              },
+            ),
+          )).toList(),
+        )),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ));
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> syncCloudNow() async {
+    if (businessId == null || branchId == null) return;
+    await run((repo) async {
+      final localId = await repo.localDeviceId(branchId!);
+      final count = await FirebaseCloudSyncService().syncBranch(
+        businessId: businessId!, branchId: branchId!,
+        localDeviceId: localId, repository: repo,
+      );
+      cloudMessage = 'Cloud sync complete: ' + count.toString() + ' event(s) uploaded/received.';
+    });
+  }
+
   Future<void> addBranch() async {
     final name=TextEditingController();final code=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Add branch'),content:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -231,6 +384,45 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
           ),
         )),
       ],
+      const SizedBox(height:12),
+      Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Firebase cloud sync', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          if (!FirebaseBootstrap.isReady)
+            const Text('Firebase identity unavailable. App local/offline mode mein chal rahi hai.')
+          else if (cloudMembership == null) ...[
+            const Text('Is installation ko is restaurant ke liye owner approval chahiye. Owner device par pehle claim karein; doosre device par pairing code enter karein.'),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.icon(onPressed: busy ? null : claimCloudOwner,
+                icon: const Icon(Icons.admin_panel_settings), label: const Text('Claim as cloud owner')),
+              OutlinedButton.icon(onPressed: busy ? null : requestCloudPairing,
+                icon: const Icon(Icons.qr_code), label: const Text('Enter pairing code')),
+            ]),
+          ] else ...[
+            Text('Approved cloud role: ' + (cloudMembership!['role'] ?? 'member').toString()),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.icon(onPressed: busy ? null : syncCloudNow,
+                icon: const Icon(Icons.cloud_sync), label: const Text('Sync cloud now')),
+              if (cloudMembership!['role'] == 'owner') ...[
+                OutlinedButton.icon(onPressed: busy ? null : createCloudInvite,
+                  icon: const Icon(Icons.qr_code_2), label: const Text('Invite device')),
+                OutlinedButton.icon(onPressed: busy ? null : reviewCloudRequests,
+                  icon: const Icon(Icons.verified_user), label: const Text('Approve requests')),
+              ],
+            ]),
+          ],
+          if (cloudMessage != null) Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SelectableText(cloudMessage!),
+          ),
+          const SizedBox(height: 6),
+          const Text('Cloud sync ke liye har extra phone par isi restaurant ki database backup restore karein, phir owner ka pairing code use karein. Cloud events immutable hain; conflicting records manual resolution mein aate hain.'),
+        ],
+      ))),
       const SizedBox(height:12),
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text('Local Wi-Fi / hotspot sync',style:Theme.of(context).textTheme.titleMedium),
