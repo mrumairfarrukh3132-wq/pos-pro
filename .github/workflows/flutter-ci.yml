@@ -19,33 +19,7 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android platform scaffolding
-        run: flutter create . --platforms=android --org com.dogarfoods
-      - name: Set POS PRO Android application ID
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          gradle = Path('android/app/build.gradle.kts')
-          if not gradle.exists():
-              raise SystemExit('Android app Gradle file was not generated')
-          source = gradle.read_text()
-          source = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.dogarfoods.pos"', source)
-          source = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.dogarfoods.pos"', source)
-          gradle.write_text(source)
-          roots = [Path('android/app/src/main/kotlin'), Path('android/app/src/main/java')]
-          candidates = [p for root in roots if root.exists() for p in root.rglob('MainActivity.*')]
-          if not candidates:
-              raise SystemExit('Generated MainActivity source was not found')
-          source_file = candidates[0]
-          text = source_file.read_text()
-          text = re.sub(r'(?m)^package\s+[^\n]+', 'package com.dogarfoods.pos', text, count=1)
-          destination = Path('android/app/src/main/kotlin/com/dogarfoods/pos/MainActivity.kt')
-          destination.parent.mkdir(parents=True, exist_ok=True)
-          destination.write_text(text)
-          if source_file != destination:
-              source_file.unlink()
-          print('Android application ID set to com.dogarfoods.pos')
-          PY
+        run: flutter create . --platforms=android --org com.pospro
       - name: Configure Android printer permissions
         run: |
           python3 - <<'PY'
