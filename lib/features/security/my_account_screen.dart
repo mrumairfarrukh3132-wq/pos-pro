@@ -33,7 +33,7 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
   Future<void> _save(String branchId) async {
     if (_newPin.text != _confirmPin.text) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('New PIN aur confirmation match nahi karte.')),
+        const SnackBar(content: Text('New password aur confirmation match nahi karte.')),
       );
       return;
     }
@@ -53,7 +53,7 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
       if (mounted) {
         setState(() { _saving = false; _saved = false; });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('PIN change nahi ho saka: $error')),
+          SnackBar(content: Text('Password change nahi ho saka: $error')),
         );
       }
     }
@@ -67,7 +67,7 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
       bottomNavigationBar: const PosBottomNavigationBar(),
       appBar: AppBar(
         leading: const PosMenuButton(),
-        title: const Text('My account & PIN'),
+        title: const Text('My account & password'),
       ),
       body: profile.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -115,32 +115,32 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                Text('Change your own PIN', style: Theme.of(context).textTheme.titleLarge),
+                Text('Change your own password', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 6),
-                const Text('Sirf aapke currently logged-in account ka PIN change hoga. Aap kisi doosre staff ka PIN yahan se change nahi kar sakte.'),
+                const Text('Sirf aapke currently logged-in account ka password change hoga. Aap kisi doosre staff ka password yahan se change nahi kar sakte.'),
                 const SizedBox(height: 18),
                 TextField(
                   controller: _currentPin,
                   obscureText: true,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  decoration: const InputDecoration(labelText: 'Current PIN', prefixIcon: Icon(Icons.lock_outline), border: OutlineInputBorder()),
+                  keyboardType: TextInputType.visiblePassword,
+                  maxLength: 64,
+                  decoration: const InputDecoration(labelText: 'Current password', prefixIcon: Icon(Icons.lock_outline), border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _newPin,
                   obscureText: true,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  decoration: const InputDecoration(labelText: 'New PIN (4–6 digits)', prefixIcon: Icon(Icons.password_rounded), border: OutlineInputBorder()),
+                  keyboardType: TextInputType.visiblePassword,
+                  maxLength: 64,
+                  decoration: const InputDecoration(labelText: 'New password (8–64 characters)', prefixIcon: Icon(Icons.password_rounded), border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _confirmPin,
                   obscureText: true,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  decoration: const InputDecoration(labelText: 'Confirm new PIN', prefixIcon: Icon(Icons.verified_user_outlined), border: OutlineInputBorder()),
+                  keyboardType: TextInputType.visiblePassword,
+                  maxLength: 64,
+                  decoration: const InputDecoration(labelText: 'Confirm new password', prefixIcon: Icon(Icons.verified_user_outlined), border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 12),
                 AnimatedContainer(
@@ -155,7 +155,7 @@ class _MyAccountScreenState extends ConsumerState<MyAccountScreen> {
                         : _saving
                             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                             : const Icon(Icons.save_rounded),
-                    label: Text(_saved ? 'PIN changed' : _saving ? 'Saving...' : 'Save my PIN'),
+                    label: Text(_saved ? 'Password changed' : _saving ? 'Saving...' : 'Save my password'),
                   ),
                 ),
               ],
