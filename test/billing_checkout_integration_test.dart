@@ -92,6 +92,10 @@ void main() {
     expect((await raw.query('kot_items')), hasLength(1));
     expect((await raw.query('ingredients')).single['current_stock_milli'], 3000);
     expect((await raw.query('stock_movements')).single['quantity_milli'], -2000);
+    final audit = await raw.query('audit_logs');
+    expect(audit, hasLength(1));
+    expect(audit.single['action'], 'bill_created');
+    expect(audit.single['entity_id'], result.billId);
 
     final outbox = (await raw.query('sync_outbox')).single;
     expect(outbox['aggregate_type'], 'order_checkout');
