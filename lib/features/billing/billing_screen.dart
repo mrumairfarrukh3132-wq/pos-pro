@@ -129,7 +129,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: DropdownButtonFormField<String>(
                   value: _tableId,
-                  decoration: const InputDecoration(labelText: 'Select free table'),
+                  decoration: const InputDecoration(labelText: 'Select table'),
                   items: _tables.map((t) => DropdownMenuItem(
                     value: t['id']! as String,
                     child: Text('${t['hall_name']} • ${t['name']} • ${t['capacity']} seats'),
