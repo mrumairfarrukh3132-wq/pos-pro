@@ -137,6 +137,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     var kitchenDepartmentId = item?.kitchenDepartmentId ??
       (data.departments.isEmpty ? null : data.departments.first.id);
     var available = item?.available ?? true;
+    final prepTime = TextEditingController(text: (item?.prepTimeMinutes ?? 15).toString());
     final result = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
         title: Text(item == null ? 'Add menu item' : 'Edit menu item'),
@@ -193,6 +194,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               decoration: const InputDecoration(hintText: 'Extra cheese=100\nExtra sauce=50',
                 helperText: 'One per line: Add-on name=extra price (Rs)')),
             const SizedBox(height: 10),
+            TextField(controller: prepTime, keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Preparation time (minutes)', helperText: 'Kitchen KOT par required time show hoga.')),
+            const SizedBox(height: 8),
             TextField(controller: description, maxLines: 2,
               decoration: const InputDecoration(labelText: 'Description (optional)')),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Available for sale'),
@@ -216,7 +220,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         await _repository!.saveItem(id: item?.id, branchId: data.branchId, name: name.text,
           categoryId: categoryId, kitchenDepartmentId: kitchenDepartmentId,
           channelPrices: prices, description: description.text,
-          available: available,
+          available: available, prepTimeMinutes: int.parse(prepTime.text.trim()),
           variants: variants.map((v) => (name: v.$1, priceMinor: v.$2)).toList(),
           addons: addons.map((v) => (name: v.$1, priceDeltaMinor: v.$2)).toList());
         _reload();
@@ -224,7 +228,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     }
     name.dispose(); description.dispose();
     for (final controller in channelControllers.values) { controller.dispose(); }
-    variantsController.dispose(); addonsController.dispose();
+    variantsController.dispose(); addonsController.dispose(); prepTime.dispose();
   }
 
   int _toMinor(String value) {
