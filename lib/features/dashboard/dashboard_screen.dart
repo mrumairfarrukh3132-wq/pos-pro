@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/branding/restaurant_logo.dart';
 import '../../core/widgets/pos_navigation.dart';
+import '../../core/widgets/pos_motion.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'dashboard_repository.dart';
 
@@ -241,9 +242,8 @@ class _MetricCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(11)),
           child: Icon(icon, color: tint, size: 19)),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800, fontSize: 18)),
+          NumberOdometer(value: value, style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800, fontSize: 18)),
           const SizedBox(height: 2),
           Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 10)),
@@ -337,7 +337,8 @@ class _ActionCard extends StatefulWidget {
 class _ActionCardState extends State<_ActionCard> {
   bool _pressed = false;
   @override
-  Widget build(BuildContext context) => AnimatedScale(
+  Widget build(BuildContext context) => DragLift(
+    child: AnimatedScale(
     scale: _pressed ? .98 : 1,
     duration: const Duration(milliseconds: 120),
     child: Card(child: InkWell(
@@ -364,5 +365,6 @@ class _ActionCardState extends State<_ActionCard> {
         ]),
       ),
     )),
+    ),
   );
 }
