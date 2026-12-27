@@ -62,7 +62,7 @@ class SecurityRepository {
         await txn.insert('permissions',{'id':e.key,'code':e.key,'description':e.value},conflictAlgorithm:ConflictAlgorithm.ignore);
       }
       const presets=<String,List<String>>{
-        'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','kitchen.setup','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
+        'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','kitchen.setup','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage'],
         'Cashier':['dashboard.view','sales.create','orders.create','customers.manage','shifts.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],
       };
       for(final e in presets.entries){
@@ -106,10 +106,26 @@ class SecurityRepository {
     SELECT p.id,p.code,p.description,CASE WHEN rp.permission_id IS NULL THEN 0 ELSE 1 END AS enabled
     FROM permissions p LEFT JOIN role_permissions rp ON rp.permission_id=p.id AND rp.role_id=? ORDER BY p.code
   """,[roleId]);
-  Future<List<Map<String,Object?>>> audit(String branchId)=>database.raw.rawQuery("""
-    SELECT a.*,u.display_name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id
-    WHERE a.branch_id=? ORDER BY a.created_at DESC LIMIT 100
-  """,[branchId]);
+  Future<List<Map<String,Object?>>> audit(String branchId,{int limit=1000})=>database.raw.rawQuery("""
+    SELECT a.*,u.display_name AS actor_name,
+      (SELECT GROUP_CONCAT(r.name, ', ') FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=a.actor_id) AS actor_roles
+    FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id
+    WHERE a.branch_id=? ORDER BY a.created_at DESC LIMIT ?
+  """,[branchId,limit.clamp(1,5000)]);
+
+  Future<void> recordActivity({required String branchId, String? actorId,
+    required String action, required String entityType, required String entityId,
+    String? reason, Map<String,Object?> details = const {}}) async {
+    final safeDetails = Map<String,Object?>.from(details)
+      ..removeWhere((key, value) => RegExp(r'password|pin|secret|token|credential',caseSensitive:false).hasMatch(key));
+    await database.raw.insert('audit_logs', {
+      'id':_uuid.v4(),'branch_id':branchId,'actor_id':actorId,
+      'action':action,'entity_type':entityType,'entity_id':entityId,
+      'reason':reason ?? action.replaceAll('_',' '),
+      'details_json':jsonEncode(safeDetails),
+      'created_at':DateTime.now().toUtc().toIso8601String(),
+    });
+  }
   Future<void> addUser(String branchId,String name,String pin,String roleId) async {
     final clean=name.trim();
     if(clean.isEmpty)throw ArgumentError('Staff ka naam zaroori hai.');
