@@ -237,7 +237,7 @@ class QrOrderingService {
       final grouped = <String, List<({String id, int qty})>>{};
       for (final selection in selections) {
         final menuRows = await txn.rawQuery("""
-          SELECT m.id, m.name, m.kitchen_department_id, m.prep_time_minutes,
+          SELECT m.id, m.name, m.kitchen_department_id, m.prep_time_minutes, c.name AS category_name,
             COALESCE(
               (SELECT p.price_minor FROM item_prices p
                WHERE p.item_id=m.id AND p.channel='dine_in'
@@ -246,7 +246,7 @@ class QrOrderingService {
                WHERE v.item_id=m.id AND v.is_active=1 LIMIT 1),
               0
             ) AS price_minor
-          FROM menu_items m WHERE m.id=? AND m.branch_id=? AND m.is_available=1
+          FROM menu_items m LEFT JOIN categories c ON c.id=m.category_id WHERE m.id=? AND m.branch_id=? AND m.is_available=1
           LIMIT 1
         """, [selection.id, branchId]);
         if (menuRows.isEmpty || (menuRows.first['price_minor'] as int) <= 0) {
@@ -261,7 +261,28 @@ class QrOrderingService {
           'tax_minor': 0, 'status': 'new', 'prep_time_minutes': item['prep_time_minutes'] as int? ?? 15, 'added_at': now,
         });
         final requested = item['kitchen_department_id'] as String?;
-        final department = requested != null && departments.contains(requested) ? requested : fallback;
+        String department = requested != null && departments.contains(requested) ? requested : '';
+        if (department.isEmpty) {
+          final categoryName = (item['category_name'] as String? ?? '').trim();
+          if (categoryName.isNotEmpty) {
+            var stationRows = await txn.query('kitchen_departments',
+              columns: ['id'], where: 'branch_id=? AND name=? COLLATE NOCASE',
+              whereArgs: [branchId, categoryName], limit: 1);
+            if (stationRows.isEmpty) {
+              final stationId = _uuid.v4();
+              await txn.insert('kitchen_departments', {
+                'id': stationId, 'branch_id': branchId, 'name': categoryName,
+              });
+              stationRows = [{'id': stationId}];
+            }
+            department = stationRows.first['id']! as String;
+            departments.add(department);
+            await txn.update('menu_items', {'kitchen_department_id': department},
+              where: 'id=? AND branch_id=?', whereArgs: [item['id'], branchId]);
+          } else {
+            department = fallback;
+          }
+        }
         grouped.putIfAbsent(department, () => []).add((id: itemId, qty: selection.qty * 1000));
       }
       final ticketIds = <String>[];
