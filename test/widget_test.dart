@@ -16,7 +16,7 @@ void main() {
             currencyCode: 'PKR',
           )),
         ],
-        child: const PosProApp(),
+        child: const DashboardScreen(),
       ),
     );
     await tester.pumpAndSettle();
