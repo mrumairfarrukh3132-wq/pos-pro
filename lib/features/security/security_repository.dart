@@ -92,6 +92,9 @@ class SecurityRepository {
             'reason':'First active account assigned as Owner','created_at':DateTime.now().toUtc().toIso8601String()});
         }
       }
+      final backfillDone = await txn.query('app_settings', columns: ['id'],
+        where: 'branch_id=? AND setting_key=?', whereArgs: [branchId, 'audit_backfill_v1'], limit: 1);
+      if (backfillDone.isEmpty) {
       // One-time, idempotent backfill of transaction history that already exists locally.
       final oldBills = await txn.rawQuery("""
         SELECT b.id,b.bill_no,b.total_minor,b.status,b.created_at,b.posted_at,
@@ -154,6 +157,10 @@ class SecurityRepository {
             'created_at': order['opened_at'],
           });
         }
+      }
+      await txn.insert('app_settings', {'id': _uuid.v4(), 'branch_id': branchId,
+        'setting_key': 'audit_backfill_v1', 'setting_value': 'done',
+        'updated_at': DateTime.now().toUtc().toIso8601String()});
       }
       final now=DateTime.now().toUtc().toIso8601String();
       await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'security_defaults_checked',
