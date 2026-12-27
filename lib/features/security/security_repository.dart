@@ -206,7 +206,7 @@ class SecurityRepository {
       );
       if (rows.isEmpty) throw StateError('Logged-in staff account active nahi hai.');
       final stored = rows.first['pin_hash'] as String? ?? '';
-      if (!PinHasher.verify(currentPin, stored)) throw StateError('Current PIN ghalat hai.');
+      if (!PinHasher.verify(currentPin, stored)) throw StateError('Current password ghalat hai.');
       await txn.update(
         'users',
         {'pin_hash': _hash(newPin)},
@@ -235,7 +235,7 @@ class SecurityRepository {
     if (owners.isEmpty) throw StateError('Active owner account was not found.');
     final owner = owners.first;
     final stored = owner['pin_hash'] as String? ?? '';
-    if (!PinHasher.verify(currentPin, stored)) throw StateError('Current PIN is incorrect.');
+    if (!PinHasher.verify(currentPin, stored)) throw StateError('Current password is incorrect.');
     final now = DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
       await txn.update('users', {'pin_hash': PinHasher.hash(newPin)},
@@ -264,7 +264,7 @@ class SecurityRepository {
   }) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Order taker ka naam zaroori hai.');
-    if (id == null) throw StateError('Naya order taker login PIN ke saath create karein.');
+    if (id == null) throw StateError('Naya waiter login password ke saath create karein.');
     await database.transaction((txn) async {
       final rows = await txn.query('order_takers', where: 'id=? AND branch_id=?', whereArgs: [id, branchId], limit: 1);
       if (rows.isEmpty) throw StateError('Order taker account nahi mila.');
