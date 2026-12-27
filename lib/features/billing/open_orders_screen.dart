@@ -23,6 +23,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
   bool _loading = true;
   bool _busy = false;
   String _filter = 'all';
+  String _search = '';
   String? _error;
 
   @override
@@ -100,8 +101,18 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
     }
   }
 
-  List<Map<String, Object?>> get _visibleOrders => _orders.where((order) =>
-    _filter == 'all' || (_filter == 'qr' && (order['has_qr'] as int? ?? 0) == 1)).toList();
+  List<Map<String, Object?>> get _visibleOrders => _orders.where((order) {
+    final matchesFilter = _filter == 'all' || (_filter == 'qr' && (order['has_qr'] as int? ?? 0) == 1);
+    final query = _search.trim().toLowerCase();
+    final searchable = [
+      order['table_name']?.toString() ?? '',
+      order['order_numbers']?.toString() ?? '',
+      order['order_no']?.toString() ?? '',
+      order['bill_no']?.toString() ?? '',
+      order['hall_name']?.toString() ?? '',
+    ].join(' ').toLowerCase();
+    return matchesFilter && (query.isEmpty || searchable.contains(query));
+  }).toList();
 
   String _money(int amount) => 'Rs ${(amount / 100).toStringAsFixed(2)}';
 
@@ -229,9 +240,21 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
               child: ListView(children: [
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Wrap(spacing: 8, children: [
-                    ChoiceChip(label: const Text('All pending tables'), selected: _filter == 'all', onSelected: (_) => setState(() => _filter = 'all')),
-                    ChoiceChip(label: const Text('Customer QR orders'), selected: _filter == 'qr', onSelected: (_) => setState(() => _filter = 'qr')),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    TextField(
+                      onChanged: (value) => setState(() => _search = value),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search_rounded),
+                        hintText: 'Search table, bill number or order number',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, children: [
+                      ChoiceChip(label: const Text('All pending tables'), selected: _filter == 'all', onSelected: (_) => setState(() => _filter = 'all')),
+                      ChoiceChip(label: const Text('Customer QR orders'), selected: _filter == 'qr', onSelected: (_) => setState(() => _filter = 'qr')),
+                    ]),
                   ]),
                 ),
                 const SizedBox(height: 120),
