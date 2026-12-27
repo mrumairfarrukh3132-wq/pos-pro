@@ -5,6 +5,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/widgets/pos_navigation.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'billing_repository.dart';
+import '../printers/printer_auto_print_service.dart';
 import '../security/session_store.dart';
 
 class OpenOrdersScreen extends ConsumerStatefulWidget {
@@ -16,6 +17,7 @@ class OpenOrdersScreen extends ConsumerStatefulWidget {
 class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
   List<Map<String, Object?>> _orders = [];
   BillingRepository? _repository;
+  PrinterAutoPrintService? _printerService;
   String? _branchId;
   String? _shiftId;
   bool _loading = true;
@@ -82,6 +84,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         _branchId = profile.branchId;
         _shiftId = shiftId;
         _repository = BillingRepository(db);
+        _printerService = PrinterAutoPrintService(db);
         _orders = orders;
         _loading = false;
         _error = null;
@@ -168,6 +171,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         userId: userId,
         payments: [(method: method, amountMinor: (parsed * 100).round())],
       );
+      final printWarnings = await _printerService?.printAfterCheckout(result.billId) ?? const <String>[];
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -175,6 +179,9 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
           ? 'Order #${order['order_no']} paid • Table released.'
           : 'Partial payment saved • Remaining ${_money(result.totalMinor - result.paidMinor)}')),
       );
+      if (printWarnings.isNotEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(printWarnings.join(' • '))));
+      }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Payment save nahi hui: $error')),
