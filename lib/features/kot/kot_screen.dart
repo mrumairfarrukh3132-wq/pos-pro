@@ -5,6 +5,8 @@ import '../../core/database/database_provider.dart';
 import 'kot_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
 import '../security/session_store.dart';
+import '../security/security_repository.dart';
+import '../settings/restaurant_profile_provider.dart';
 
 class KotScreen extends ConsumerStatefulWidget {
   const KotScreen({super.key});
@@ -34,6 +36,14 @@ class _KotScreenState extends ConsumerState<KotScreen> {
 
   Future<void> _changeStatus(String id, String status) async {
     await _repository!.updateTicketStatus(id, status);
+    final db = await ref.read(posDatabaseProvider.future);
+    final profile = await ref.read(restaurantProfileProvider.future);
+    await SecurityRepository(db).recordActivity(
+      branchId: profile.branchId, actorId: await PosSessionStore.userId(),
+      action: 'kot_status_changed', entityType: 'kot', entityId: id,
+      reason: 'Kitchen ticket moved to ' + status,
+      details: {'status': status},
+    );
     await _refresh();
   }
 
