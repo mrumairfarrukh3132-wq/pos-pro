@@ -60,6 +60,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
           t.id AS table_id, t.name AS table_name, h.name AS hall_name,
           GROUP_CONCAT(o.order_no, ', ') AS order_numbers,
           MAX(CASE WHEN o.source='qr' THEN 1 ELSE 0 END) AS has_qr,
+          GROUP_CONCAT(DISTINCT ot.display_name) AS order_taker_names,
           MAX((SELECT b.bill_no FROM bills b JOIN bill_orders bo ON bo.bill_id=b.id WHERE bo.order_id=o.id ORDER BY b.created_at DESC LIMIT 1)) AS bill_no,
           (SELECT GROUP_CONCAT(oi.item_name_snapshot || ' × ' || CAST(oi.qty_milli / 1000 AS TEXT), ', ')
             FROM order_items oi JOIN orders oo ON oo.id=oi.order_id
@@ -80,6 +81,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         FROM orders o
         LEFT JOIN dining_tables t ON t.id=o.table_id
         LEFT JOIN halls h ON h.id=t.hall_id
+        LEFT JOIN order_takers ot ON ot.id=o.order_taker_id
         WHERE o.branch_id=? AND o.status='open'
         GROUP BY CASE WHEN o.table_id IS NULL THEN o.id ELSE o.table_id END
         ORDER BY MIN(o.opened_at) ASC
@@ -304,6 +306,8 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
                             Chip(label: Text((order['order_type'] as String).replaceAll('_', ' ').toUpperCase())),
                           ]),
                           Text(table == null ? 'No table' : '${order['hall_name']} • Table $table'),
+                          if ((order['order_taker_names'] as String? ?? '').isNotEmpty)
+                            Text('Order taker: ${order['order_taker_names']}', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
                           if ((order['has_qr'] as int? ?? 0) == 1)
                             const Chip(label: Text('Includes customer QR order')),
                           Text('First order: ${order['opened_at']}'),
