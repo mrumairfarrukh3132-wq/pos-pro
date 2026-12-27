@@ -29,8 +29,8 @@ jobs:
           if not gradle.exists():
               raise SystemExit('Android app Gradle file was not generated')
           source = gradle.read_text()
-          source = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "com.dogarfoods.pos"', source)
-          source = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "com.dogarfoods.pos"', source)
+          source = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.dogarfoods.pos"', source)
+          source = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.dogarfoods.pos"', source)
           gradle.write_text(source)
           roots = [Path('android/app/src/main/kotlin'), Path('android/app/src/main/java')]
           candidates = [p for root in roots if root.exists() for p in root.rglob('MainActivity.*')]
@@ -38,7 +38,7 @@ jobs:
               raise SystemExit('Generated MainActivity source was not found')
           source_file = candidates[0]
           text = source_file.read_text()
-          text = re.sub(r'(?m)^package\\s+[^\\n]+', 'package com.dogarfoods.pos', text, count=1)
+          text = re.sub(r'(?m)^package\s+[^\n]+', 'package com.dogarfoods.pos', text, count=1)
           destination = Path('android/app/src/main/kotlin/com/dogarfoods/pos/MainActivity.kt')
           destination.parent.mkdir(parents=True, exist_ok=True)
           destination.write_text(text)
@@ -115,11 +115,11 @@ jobs:
           for line in lines:
               if 'compileSdk' in line and '=' in line and not line.lstrip().startswith('//'):
                   prefix, _ = line.split('=', 1)
-                  line = prefix + '= 36' + ('\\n' if line.endswith('\\n') else '')
+                  line = prefix + '= 36' + ('\n' if line.endswith('\n') else '')
                   changed = True
               elif 'compileSdkVersion' in line and not line.lstrip().startswith('//'):
                   prefix = line.split('compileSdkVersion', 1)[0]
-                  line = prefix + 'compileSdkVersion 36' + ('\\n' if line.endswith('\\n') else '')
+                  line = prefix + 'compileSdkVersion 36' + ('\n' if line.endswith('\n') else '')
                   changed = True
               updated_lines.append(line)
           updated = ''.join(updated_lines)
