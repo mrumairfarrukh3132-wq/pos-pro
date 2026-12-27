@@ -18,8 +18,8 @@ class ShiftsScreen extends ConsumerStatefulWidget {
 class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   final _cashier = TextEditingController(text: 'Owner');
   final _opening = TextEditingController(text: '0');
-  final _pin = TextEditingController();
-  final _confirmPin = TextEditingController();
+  final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   bool _busy = false;
   Map<String, Object?>? _drawer;
   Map<String, Object?>? _shift;
@@ -279,10 +279,10 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
                   TextField(controller: _cashier, decoration: const InputDecoration(labelText: 'Cashier name')),
                   TextField(controller: _opening, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Opening float (Rs)')),
-                  TextField(controller: _pin, obscureText: true, keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Cashier PIN (4–6 digits)')),
+                  TextField(controller: _pin, obscureText: true, keyboardType: TextInputType.visiblePassword,
+                    decoration: const InputDecoration(labelText: 'Owner password (8–64 characters)')),
                   TextField(controller: _confirmPin, obscureText: true, keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Confirm PIN')),
+                    decoration: const InputDecoration(labelText: 'Confirm password')),
                   const SizedBox(height: 12),
                   FilledButton.icon(onPressed: _busy ? null : () => _run(_openShift),
                     icon: const Icon(Icons.lock_open), label: Text(_busy ? 'Please wait...' : 'Open shift')),
