@@ -69,6 +69,8 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
         context.go('/kot');
       } else if (roles.contains('order taker') || roles.contains('waiter')) {
         context.go('/order-entry');
+      } else if (roles.contains('cashier')) {
+        context.go('/shifts');
       } else {
         context.go('/dashboard');
       }
