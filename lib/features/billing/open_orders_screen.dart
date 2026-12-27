@@ -208,8 +208,15 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         : _visibleOrders.isEmpty
           ? RefreshIndicator(
               onRefresh: _load,
-              child: ListView(children: const [
-                SizedBox(height: 220),
+              child: ListView(children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(spacing: 8, children: [
+                    ChoiceChip(label: const Text('All pending tables'), selected: _filter == 'all', onSelected: (_) => setState(() => _filter = 'all')),
+                    ChoiceChip(label: const Text('Customer QR orders'), selected: _filter == 'qr', onSelected: (_) => setState(() => _filter = 'qr')),
+                  ]),
+                ),
+                const SizedBox(height: 120),
                 Center(child: Text(_filter == 'qr' ? 'No pending customer QR orders.' : 'No pending table orders.')),
               ]),
             )
@@ -247,7 +254,6 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
                           if ((order['has_qr'] as int? ?? 0) == 1)
                             const Chip(label: Text('Includes customer QR order')),
                           Text('First order: ${order['opened_at']}'),
-                          Text('Opened: ${order['opened_at']}'),
                           const Divider(),
                           _row('Total', total),
                           _row('Paid', paid),
