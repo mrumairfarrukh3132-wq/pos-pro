@@ -19,6 +19,9 @@ class _QrMenuScreenState extends ConsumerState<QrMenuScreen> {
   List<Map<String, Object?>> _tables = [];
   Map<String, String> _tokens = {};
   String? _baseUrl;
+  String? _branchId;
+  final _warningUr = TextEditingController();
+  final _warningEn = TextEditingController();
   bool _loading = true;
   bool _starting = false;
   String? _error;
@@ -34,6 +37,12 @@ class _QrMenuScreenState extends ConsumerState<QrMenuScreen> {
       final profile = await ref.read(restaurantProfileProvider.future);
       final db = await ref.read(posDatabaseProvider.future);
       final service = QrOrderingService(db);
+      final warningRows = await db.raw.query('app_settings',
+        where: 'branch_id=? AND setting_key IN (?,?)',
+        whereArgs: [profile.branchId, 'qr_warning_ur', 'qr_warning_en']);
+      final warningMap = {for (final row in warningRows) row['setting_key'] as String: row['setting_value'] as String};
+      _warningUr.text = warningMap['qr_warning_ur'] ?? 'آرڈر جمع کروانے سے پہلے اسے اچھی طرح چیک کر لیں۔ آرڈر جمع ہونے کے بعد آپ خود اسے منسوخ یا تبدیل نہیں کر سکیں گے۔ کسی درستگی کے لیے ریسٹورنٹ کے عملے سے رابطہ کریں۔';
+      _warningEn.text = warningMap['qr_warning_en'] ?? 'Please review your order carefully before submitting. Once placed, you cannot cancel or change it yourself. Contact restaurant staff if a correction is needed.';
       final tables = await db.raw.rawQuery('''
         SELECT t.id,t.name,t.capacity,h.name AS hall_name
         FROM dining_tables t JOIN halls h ON h.id=t.hall_id
@@ -48,6 +57,7 @@ class _QrMenuScreenState extends ConsumerState<QrMenuScreen> {
       if (!mounted) return;
       setState(() {
         _service = service;
+        _branchId = profile.branchId;
         _tables = tables;
         _tokens = tokens;
         _loading = false;
@@ -55,6 +65,25 @@ class _QrMenuScreenState extends ConsumerState<QrMenuScreen> {
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error.toString(); });
     }
+  }
+
+  Future<void> _saveWarnings() async {
+    if (_service == null || _branchId == null) return;
+    if (_warningUr.text.trim().isEmpty || _warningEn.text.trim().isEmpty) {
+      setState(() => _error = 'Urdu aur English dono warning text required hain.');
+      return;
+    }
+    final db = await ref.read(posDatabaseProvider.future);
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final entry in <String, String>{'qr_warning_ur': _warningUr.text.trim(), 'qr_warning_en': _warningEn.text.trim()}.entries) {
+      final rows = await db.raw.query('app_settings', where: 'branch_id=? AND setting_key=?', whereArgs: [_branchId, entry.key], limit: 1);
+      if (rows.isEmpty) {
+        await db.raw.insert('app_settings', {'id': DateTime.now().microsecondsSinceEpoch.toString() + entry.key, 'branch_id': _branchId, 'setting_key': entry.key, 'setting_value': entry.value, 'updated_at': now});
+      } else {
+        await db.raw.update('app_settings', {'setting_value': entry.value, 'updated_at': now}, where: 'branch_id=? AND setting_key=?', whereArgs: [_branchId, entry.key]);
+      }
+    }
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Customer QR warning saved.')));
   }
 
   Future<void> _start() async {
@@ -75,6 +104,8 @@ class _QrMenuScreenState extends ConsumerState<QrMenuScreen> {
 
   @override
   void dispose() {
+    _warningUr.dispose();
+    _warningEn.dispose();
     // Keep the LAN server alive while this POS process remains open so printed
     // table QR codes continue to work when staff navigate to other screens.
     super.dispose();
@@ -100,6 +131,11 @@ class _QrMenuScreenState extends ConsumerState<QrMenuScreen> {
                     const SizedBox(height: 8),
                     const Text('POS PRO phone ko Wi-Fi/hotspot par local QR menu server banata hai. Customer ka phone bhi isi Wi-Fi/hotspot par connected hona chahiye. App ko orders receive karne ke liye open rakhein.'),
                     const SizedBox(height: 12),
+                    TextField(controller: _warningUr, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Customer warning • Urdu', helperText: 'Owner yahan customer ki warning edit kar sakta hai.')),
+                    const SizedBox(height: 8),
+                    TextField(controller: _warningEn, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Customer warning • English')),
+                    Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _saveWarnings, icon: const Icon(Icons.save_outlined), label: const Text('Save warning text'))),
+                    const SizedBox(height: 8),
                     if (_baseUrl == null)
                       FilledButton.icon(
                         onPressed: _starting ? null : _start,
