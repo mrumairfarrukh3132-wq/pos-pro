@@ -58,10 +58,17 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
     setState(() { _busy = true; _error = null; });
     try {
       final db = await ref.read(posDatabaseProvider.future);
-      final user = await SecurityRepository(db).authenticate(
-        _selectedUserId!, _pin.text,
-      );
-      if (user == null) throw StateError('Password ghalat hai ya account inactive hai.');
+      final security = SecurityRepository(db);
+      final user = await security.authenticate(_selectedUserId!, _pin.text);
+      if (user == null) {
+        final profile = await ref.read(restaurantProfileProvider.future);
+        await security.recordActivity(
+          branchId: profile.branchId, actorId: _selectedUserId,
+          action: 'login_failed', entityType: 'user', entityId: _selectedUserId!,
+          reason: 'Invalid password or inactive account',
+        );
+        throw StateError('Password ghalat hai ya account inactive hai.');
+      }
       await PosSessionStore.signIn(user['id'] as String, roles: user['roles'] as String? ?? '');
       if (!mounted) return;
       final roles = (user['roles'] as String? ?? '').toLowerCase();
