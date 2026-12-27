@@ -42,7 +42,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
 
   @override
-  void dispose() { _cashier.dispose(); _opening.dispose(); _pin.dispose(); _confirmPin.dispose(); super.dispose(); }
+  void dispose() { _cashier.dispose(); _opening.dispose(); _password.dispose(); _confirmPassword.dispose(); super.dispose(); }
 
   Future<void> _load() async {
     final profile = await ref.read(restaurantProfileProvider.future);
@@ -74,7 +74,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final profile = await ref.read(restaurantProfileProvider.future);
     await repo.openShift(drawerId: _drawer!['id']! as String,
       branchId: profile.branchId, cashierName: _cashier.text,
-      cashierPin: _pin.text, confirmPin: _confirmPin.text,
+      cashierPassword: _password.text, confirmPassword: _confirmPassword.text,
       openingCashMinor: _minor(_opening.text));
     final db = await ref.read(posDatabaseProvider.future);
     final users = await db.raw.rawQuery("""
@@ -279,9 +279,9 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
                   TextField(controller: _cashier, decoration: const InputDecoration(labelText: 'Cashier name')),
                   TextField(controller: _opening, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Opening float (Rs)')),
-                  TextField(controller: _pin, obscureText: true, keyboardType: TextInputType.visiblePassword,
+                  TextField(controller: _password, obscureText: true, keyboardType: TextInputType.visiblePassword,
                     decoration: const InputDecoration(labelText: 'Owner password (8–64 characters)')),
-                  TextField(controller: _confirmPin, obscureText: true, keyboardType: TextInputType.number,
+                  TextField(controller: _confirmPassword, obscureText: true, keyboardType: TextInputType.visiblePassword,
                     decoration: const InputDecoration(labelText: 'Confirm password')),
                   const SizedBox(height: 12),
                   FilledButton.icon(onPressed: _busy ? null : () => _run(_openShift),
