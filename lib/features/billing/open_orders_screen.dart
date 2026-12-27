@@ -59,6 +59,12 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
           t.id AS table_id, t.name AS table_name, h.name AS hall_name,
           GROUP_CONCAT(o.order_no, ', ') AS order_numbers,
           MAX(CASE WHEN o.source='qr' THEN 1 ELSE 0 END) AS has_qr,
+          MAX((SELECT b.bill_no FROM bills b JOIN bill_orders bo ON bo.bill_id=b.id WHERE bo.order_id=o.id ORDER BY b.created_at DESC LIMIT 1)) AS bill_no,
+          (SELECT GROUP_CONCAT(oi.item_name_snapshot || ' × ' || CAST(oi.qty_milli / 1000 AS TEXT), ', ')
+            FROM order_items oi JOIN orders oo ON oo.id=oi.order_id
+            WHERE oo.branch_id=o.branch_id AND oo.status='open'
+              AND ((o.table_id IS NOT NULL AND oo.table_id=o.table_id)
+                OR (o.table_id IS NULL AND oo.id=o.id))) AS item_summary,
           SUM((SELECT COALESCE(SUM((oi.unit_price_minor * oi.qty_milli) / 1000),0)
             FROM order_items oi WHERE oi.order_id=o.id)) AS total_minor,
           COALESCE((SELECT SUM(p.amount_minor) FROM payments p
@@ -117,7 +123,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialog) => AlertDialog(
-          title: Text('Bill • Order #${order['order_no']}'),
+          title: Text('Bill • ${order['table_name'] == null ? 'Order #${order['order_no']}' : 'Table ${order['table_name']}'}'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -171,7 +177,12 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         userId: userId,
         payments: [(method: method, amountMinor: (parsed * 100).round())],
       );
-      final printWarnings = await _printerService?.printAfterCheckout(result.billId) ?? const <String>[];
+      final printWarnings = <String>[];
+      try {
+        printWarnings.addAll(await _printerService?.printAfterCheckout(result.billId) ?? const <String>[]);
+      } catch (printError) {
+        printWarnings.add('Bill saved, but printer error: $printError');
+      }
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -261,6 +272,8 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
                           if ((order['has_qr'] as int? ?? 0) == 1)
                             const Chip(label: Text('Includes customer QR order')),
                           Text('First order: ${order['opened_at']}'),
+                          if (order['bill_no'] != null) Text('Existing bill: #${order['bill_no']}'),
+                          Text('Items: ${order['item_summary'] ?? 'No items'}'),
                           const Divider(),
                           _row('Total', total),
                           _row('Paid', paid),
