@@ -96,7 +96,7 @@ class SecurityRepository {
   Future<List<Map<String,Object?>>> users(String branchId)=>database.raw.rawQuery("""
     SELECT u.id,u.display_name,u.is_active,u.created_at,GROUP_CONCAT(r.name, ', ') AS roles
     FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id LEFT JOIN roles r ON r.id=ur.role_id
-    WHERE u.branch_id=? GROUP BY u.id ORDER BY u.display_name COLLATE NOCASE
+    WHERE u.branch_id=? AND u.display_name NOT LIKE 'DEMO • %' GROUP BY u.id ORDER BY u.display_name COLLATE NOCASE
   """,[branchId]);
   Future<List<Map<String,Object?>>> roles()=>database.raw.rawQuery("""
     SELECT r.id,r.name,COUNT(DISTINCT ur.user_id) AS user_count FROM roles r
@@ -252,7 +252,7 @@ class SecurityRepository {
     return database.raw.rawQuery("""
       SELECT ot.*,u.display_name,u.is_active AS user_active
       FROM order_takers ot JOIN users u ON u.id=ot.user_id
-      WHERE ot.branch_id=?
+      WHERE ot.branch_id=? AND u.display_name NOT LIKE 'DEMO • %'
       ORDER BY u.display_name COLLATE NOCASE
     """, [branchId]);
   }
