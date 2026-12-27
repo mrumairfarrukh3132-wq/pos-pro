@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
@@ -163,6 +164,14 @@ class OrderEntryRepository {
         await txn.update('dining_tables', {'status': 'occupied'},
           where: 'id = ?', whereArgs: [tableId]);
       }
+      final orderTotalMinor = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': userId,
+        'action': 'order_sent_to_kitchen', 'entity_type': 'order', 'entity_id': orderId,
+        'reason': 'Order #' + orderNumber.first['next_no'].toString() + ' sent to kitchen',
+        'details_json': jsonEncode({'orderNo': orderNumber.first['next_no'], 'source': source, 'tableId': tableId, 'itemCount': cart.length, 'totalMinor': orderTotalMinor, 'kotCount': ticketIds.length}),
+        'created_at': now,
+      });
       await SyncOutbox.enqueue(
         txn,
         branchId: branchId,
