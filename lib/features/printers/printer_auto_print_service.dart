@@ -14,6 +14,7 @@ class PrinterAutoPrintService {
       SELECT b.id, b.bill_no, b.order_id, b.subtotal_minor, b.discount_minor,
         b.tax_minor, b.service_charge_minor, b.total_minor, b.created_at,
         o.order_no, o.order_type, t.name AS table_name,
+        (SELECT GROUP_CONCAT(o2.order_no, ', ') FROM bill_orders bo2 JOIN orders o2 ON o2.id=bo2.order_id WHERE bo2.bill_id=b.id) AS order_numbers,
         br.id AS branch_id, bus.name AS restaurant_name,
         bus.address AS restaurant_address, bus.phone AS restaurant_phone,
         bus.currency_code
@@ -40,8 +41,10 @@ class PrinterAutoPrintService {
     if (billPrinter != null) {
       try {
         final items = await database.raw.rawQuery('''
-          SELECT item_name_snapshot, qty_milli, unit_price_minor, line_total_minor
-          FROM bill_items WHERE bill_id = ? ORDER BY rowid
+          SELECT bi.item_name_snapshot, bi.qty_milli, bi.unit_price_minor, bi.line_total_minor,
+            oi.added_at, oi.prep_time_minutes
+          FROM bill_items bi LEFT JOIN order_items oi ON oi.id=bi.order_item_id
+          WHERE bi.bill_id = ? ORDER BY bi.rowid
         ''', [billId]);
         await _printBill(billPrinter, bill, items);
       } catch (error) {
@@ -53,12 +56,14 @@ class PrinterAutoPrintService {
 
     final tickets = await database.raw.rawQuery('''
       SELECT k.id, k.ticket_no, k.department_id, d.name AS department_name,
-        d.printer_profile_id
+        d.printer_profile_id, o.order_no AS ticket_order_no,
+        o.opened_at AS order_opened_at, k.sent_at
       FROM kot_tickets k
+      JOIN bill_orders bo ON bo.order_id=k.order_id AND bo.bill_id=?
+      JOIN orders o ON o.id=k.order_id
       LEFT JOIN kitchen_departments d ON d.id = k.department_id
-      WHERE k.order_id = ?
       ORDER BY k.ticket_no
-    ''', [bill['order_id']]);
+    ''', [billId]);
     if (tickets.isEmpty) {
       warnings.add('No KOT tickets were found for this order.');
     }
@@ -93,7 +98,7 @@ class PrinterAutoPrintService {
       try {
         final items = await database.raw.rawQuery('''
           SELECT ki.qty_milli, oi.item_name_snapshot, oi.variant_name_snapshot,
-            oi.notes AS item_notes, ki.notes AS kot_notes
+            oi.notes AS item_notes, oi.prep_time_minutes, oi.added_at, ki.notes AS kot_notes
           FROM kot_items ki
           JOIN order_items oi ON oi.id = ki.order_item_id
           WHERE ki.kot_ticket_id = ?
@@ -119,11 +124,11 @@ class PrinterAutoPrintService {
     ticket.text('CUSTOMER BILL', align: PrintAlign.center,
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
     ticket.separator();
-    ticket.text('Bill #${bill['bill_no']}    Order #${bill['order_no']}');
+    ticket.text('Bill #${bill['bill_no']}    Order(s) #${bill['order_numbers'] ?? bill['order_no']}');
     ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
     final table = bill['table_name'] as String?;
     if (table != null) ticket.text('Table: $table');
-    ticket.text('Date: ${_date(bill['created_at'] as String)}');
+    ticket.text('Bill time: ${_date(bill['created_at'] as String)}');
     ticket.separator();
     for (final item in items) {
       final qty = (item['qty_milli'] as int) / 1000;
@@ -131,6 +136,8 @@ class PrinterAutoPrintService {
       ticket.text('${_qty(qty)} x $name');
       ticket.text('  ${_money(item['unit_price_minor'] as int)}  =  ${_money(item['line_total_minor'] as int)}',
         align: PrintAlign.right);
+      final addedAt = item['added_at'] as String?;
+      if (addedAt != null) ticket.text('  Ordered: ${_date(addedAt)}');
     }
     ticket.separator();
     ticket.text('Subtotal: ${_money(bill['subtotal_minor'] as int)}', align: PrintAlign.right);
@@ -164,13 +171,14 @@ class PrinterAutoPrintService {
       align: PrintAlign.center,
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
     ticket.separator();
-    ticket.text('KOT #${kot['ticket_no']}   Order #${bill['order_no']}');
+    ticket.text('KOT #${kot['ticket_no']}   Order #${kot['ticket_order_no']}');
     ticket.text('Department: ${kot['department_name'] ?? 'Kitchen'}');
     ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
     final table = bill['table_name'] as String?;
     if (table != null) ticket.text('TABLE: $table',
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
-    ticket.text('Time: ${_date(bill['created_at'] as String)}');
+    ticket.text('Order time: ${_date(kot['order_opened_at'] as String)}');
+    ticket.text('KOT sent: ${_date((kot['sent_at'] as String?) ?? (kot['order_opened_at'] as String))}');
     ticket.separator();
     for (final item in items) {
       final qty = (item['qty_milli'] as int) / 1000;
@@ -180,6 +188,7 @@ class PrinterAutoPrintService {
       if (variant != null && variant.isNotEmpty) ticket.text('  $variant');
       final notes = (item['item_notes'] as String?) ?? (item['kot_notes'] as String?);
       if (notes != null && notes.isNotEmpty) ticket.text('  NOTE: $notes');
+      ticket.text('  Required: ${item['prep_time_minutes'] ?? 15} min • Added: ${_date(item['added_at'] as String)}');
     }
     ticket.feed(3);
     ticket.cut();
