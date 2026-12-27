@@ -17,6 +17,8 @@ import 'features/reports/reports_screen.dart';
 import 'features/inventory/inventory_screen.dart';
 import 'features/customers/customer_screen.dart';
 import 'features/security/security_screen.dart';
+import 'features/security/activity_audit_tracker.dart';
+import 'features/security/activity_history_screen.dart';
 import 'features/security/my_account_screen.dart';
 import 'features/security/order_takers_screen.dart';
 import 'features/security/permission_gate.dart';
@@ -30,7 +32,7 @@ import 'features/backup/backup_screen.dart';
 CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
   return CustomTransitionPage<void>(
     key: state.pageKey,
-    child: child,
+    child: ActivityAuditTracker(route: state.uri.path, child: child),
     transitionDuration: const Duration(milliseconds: 280),
     reverseTransitionDuration: const Duration(milliseconds: 220),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -81,6 +83,7 @@ class PosProApp extends StatelessWidget {
         GoRoute(path: '/account', pageBuilder: (context, state) => _page(state, const MyAccountScreen())),
         GoRoute(path: '/order-takers', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'users.manage', child: OrderTakersScreen()))),
         GoRoute(path: '/security', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'users.manage', child: SecurityScreen()))),
+        GoRoute(path: '/activity-history', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'audit.view', child: ActivityHistoryScreen()))),
       ],
     );
     return MaterialApp.router(
