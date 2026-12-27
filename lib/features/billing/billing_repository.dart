@@ -434,7 +434,7 @@ class BillingRepository {
             'SELECT * FROM order_items WHERE order_id IN ($newPlaceholders) ORDER BY added_at',
             newOrderIds));
           for (final id in newOrderIds) {
-            await txn.insert('bill_orders', {'bill_id': billId, 'order_id': id});
+            await txn.insert('bill_orders', {'id': _uuid.v4(), 'bill_id': billId, 'order_id': id});
           }
         }
         final currentSubtotal = bill['subtotal_minor'] as int;
