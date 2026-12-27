@@ -48,6 +48,7 @@ class DatabaseMigrations {
         order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
         PRIMARY KEY(bill_id, order_id), UNIQUE(order_id)
       )''');
+      await database.execute('INSERT OR IGNORE INTO bill_orders (bill_id, order_id) SELECT id, order_id FROM bills');
     }
   }
 }
