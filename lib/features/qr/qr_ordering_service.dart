@@ -127,7 +127,15 @@ class QrOrderingService {
     }
   }
 
-  Future<String> _warning(String branchId, String language, String fallback) async {\n    final rows = await database.raw.query('app_settings',\n      columns: ['setting_value'],\n      where: 'branch_id = ? AND setting_key = ?',\n      whereArgs: [branchId, 'qr_warning_$language'], limit: 1);\n    return rows.isEmpty ? fallback : rows.first['setting_value'] as String;\n  }\n\n  Future<void> _showMenu(HttpRequest request, Map<String, Object?> table) async {
+  Future<String> _warning(String branchId, String language, String fallback) async {
+    final rows = await database.raw.query('app_settings',
+      columns: ['setting_value'],
+      where: 'branch_id = ? AND setting_key = ?',
+      whereArgs: [branchId, 'qr_warning_$language'], limit: 1);
+    return rows.isEmpty ? fallback : rows.first['setting_value'] as String;
+  }
+
+  Future<void> _showMenu(HttpRequest request, Map<String, Object?> table) async {
     final branchId = table['branch_id'] as String;
     final rows = await database.raw.rawQuery("""
       SELECT m.id, m.name, m.description, m.prep_time_minutes, c.name AS category_name,
