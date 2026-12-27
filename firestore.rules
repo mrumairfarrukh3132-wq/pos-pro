@@ -10,6 +10,11 @@ service cloud.firestore {
     }
     function isOwner(businessId) {
       return signedIn()
+        && exists(businessDoc(businessId))
+        && get(businessDoc(businessId)).data.ownerUid == request.auth.uid;
+    }
+    function isOwnerAfter(businessId) {
+      return signedIn()
         && getAfter(businessDoc(businessId)).data.ownerUid == request.auth.uid;
     }
     function isMember(businessId, branchId) {
@@ -36,7 +41,7 @@ service cloud.firestore {
       match /members/{uid} {
         allow get: if signedIn() && (uid == request.auth.uid || isOwner(businessId));
         allow list: if isOwner(businessId);
-        allow create, update: if isOwner(businessId)
+        allow create, update: if isOwnerAfter(businessId)
           && request.resource.data.uid == uid
           && request.resource.data.branchIds is list
           && request.resource.data.role in ['owner', 'pos', 'kitchen', 'display'];
@@ -45,7 +50,7 @@ service cloud.firestore {
 
       match /branches/{branchId} {
         allow read: if isOwner(businessId) || isMember(businessId, branchId);
-        allow create, update: if isOwner(businessId);
+        allow create, update: if isOwnerAfter(businessId);
         allow delete: if false;
 
         match /pairingInvites/{inviteId} {
