@@ -26,6 +26,7 @@ void main() {
       onCreate: (db, version) async {
         await db.execute('CREATE TABLE branches (id TEXT PRIMARY KEY)');
         await db.execute('CREATE TABLE users (id TEXT PRIMARY KEY, branch_id TEXT, display_name TEXT)');
+        await db.execute('CREATE TABLE audit_logs (id TEXT PRIMARY KEY, branch_id TEXT, actor_id TEXT, action TEXT, entity_type TEXT, entity_id TEXT, reason TEXT, details_json TEXT, created_at TEXT)');
         await db.execute('CREATE TABLE cash_drawers (id TEXT PRIMARY KEY, branch_id TEXT, name TEXT, is_active INTEGER)');
         await db.execute('CREATE TABLE shifts (id TEXT PRIMARY KEY, drawer_id TEXT REFERENCES cash_drawers(id), cashier_id TEXT REFERENCES users(id), opened_at TEXT, opening_cash_minor INTEGER, status TEXT)');
         await db.execute('CREATE TABLE kitchen_departments (id TEXT PRIMARY KEY, branch_id TEXT, name TEXT)');
