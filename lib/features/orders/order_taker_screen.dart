@@ -93,7 +93,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
     final table = _tables.where((row) => row['id'] == _tableId).toList();
     final tableLabel = table.isEmpty ? 'Table not selected' : '${table.first['hall_name']} • ${table.first['name']}';
     final itemLines = _cart.map((line) =>
-      '${line.quantity} × ${line.item.name}${line.variant == null ? '' : ' • ${line.variant!.name}'} = ${_money(line.lineTotalMinor)}').join('\\n');
+      '${line.quantity} × ${line.item.name}${line.variant == null ? '' : ' • ${line.variant!.name}'} = ${_money(line.lineTotalMinor)}').join('\n');
     return [
       'POS PRO — WAITER ORDER',
       if (orderNo != null) 'Order #$orderNo',
@@ -103,7 +103,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
       '',
       'Total: ${_money(_cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor))}',
       'Status: Sent to kitchen • Payment pending',
-    ].join('\\n');
+    ].join('\n');
   }
 
   Future<void> _share([String? message]) async {
