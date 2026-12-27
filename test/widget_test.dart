@@ -26,6 +26,9 @@ void main() {
             ordersToday: 0,
             runningOrders: 0,
             freeTables: 0,
+            pendingBills: 0,
+            expensesTodayMinor: 0,
+            hourlySalesMinor: {},
             currencyCode: 'PKR',
           )),
         ],
@@ -36,5 +39,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('POS PRO'), findsOneWidget);
     expect(find.text('Restaurant overview'), findsOneWidget);
+    expect(find.text('Pending bills'), findsOneWidget);
+    expect(find.text('Today expenses'), findsOneWidget);
+    expect(find.text(\"Today's sales by hour\"), findsOneWidget);
   });
 }
