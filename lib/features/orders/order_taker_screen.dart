@@ -23,6 +23,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
   List<Map<String, Object?>> _tables = [];
   String? _tableId;
   String? _userId;
+  String _userName = 'Order Taker';
   bool _loading = true;
   bool _sending = false;
   String? _lastShareText;
@@ -47,6 +48,9 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
       final db = await ref.read(posDatabaseProvider.future);
       final userId = await PosSessionStore.userId();
       if (userId == null) throw StateError('Login session expire ho gaya.');
+      final userRows = await db.raw.query('users', columns: ['display_name'], where: 'id = ? AND branch_id = ? AND is_active = 1', whereArgs: [userId, profile.branchId], limit: 1);
+      if (userRows.isEmpty) throw StateError('Staff account active nahi hai.');
+      final userName = userRows.first['display_name'] as String? ?? 'Order Taker';
       final menu = await MenuRepository(db).load();
       final tables = await db.raw.rawQuery('''
         SELECT t.id,t.name,t.capacity,t.status,h.name AS hall_name
@@ -59,6 +63,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
         _menu = menu;
         _tables = tables;
         _userId = userId;
+        _userName = userName;
         _repository = OrderEntryRepository(db);
         _loading = false;
         _error = null;
@@ -98,6 +103,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
       'POS PRO — WAITER ORDER',
       if (orderNo != null) 'Order #$orderNo',
       'Table: $tableLabel',
+      'Order taker: $_userName',
       '',
       itemLines,
       '',
@@ -183,13 +189,28 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
       body: Column(
         children: [
           Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+            child: Card(elevation: 0, color: Theme.of(context).colorScheme.primaryContainer,
+              child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+                CircleAvatar(radius: 24, backgroundColor: Theme.of(context).colorScheme.primary, child: const Icon(Icons.restaurant_menu_rounded, color: Colors.white)),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Welcome, $_userName', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text('Take orders • Send KOT • Track your table', style: Theme.of(context).textTheme.bodySmall),
+                ])),
+                Column(children: [Text('${_cart.length}', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)), const Text('Items', style: TextStyle(fontSize: 11))]),
+              ]))),
+          ),
+          Padding(
             padding: const EdgeInsets.all(12),
             child: DropdownButtonFormField<String>(
               value: _tableId,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Select customer table',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.table_restaurant_rounded),
+                helperText: _tableId == null ? 'Choose the table before adding items.' : 'Table selected — ready to take the order.',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                prefixIcon: const Icon(Icons.table_restaurant_rounded),
               ),
               items: _tables.map((table) => DropdownMenuItem(
                 value: table['id'] as String,
