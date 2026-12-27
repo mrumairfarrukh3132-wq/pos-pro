@@ -44,11 +44,11 @@ class DatabaseMigrations {
       await database.execute('ALTER TABLE order_items ADD COLUMN prep_time_minutes INTEGER NOT NULL DEFAULT 15');
       await database.execute("ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'pos'");
       await database.execute('''CREATE TABLE bill_orders (
-        bill_id TEXT NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
+        id TEXT PRIMARY KEY, bill_id TEXT NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
         order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
-        PRIMARY KEY(bill_id, order_id), UNIQUE(order_id)
+        UNIQUE(bill_id, order_id), UNIQUE(order_id)
       )''');
-      await database.execute('INSERT OR IGNORE INTO bill_orders (bill_id, order_id) SELECT id, order_id FROM bills');
+      await database.execute('INSERT OR IGNORE INTO bill_orders (id, bill_id, order_id) SELECT lower(hex(randomblob(16))), id, order_id FROM bills');
     }
   }
 }
