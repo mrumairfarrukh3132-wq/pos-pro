@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
@@ -134,6 +135,13 @@ class BillingRepository {
         'status': status, 'created_at': now, 'posted_at': now,
       });
       await txn.insert('bill_orders', {'id': _uuid.v4(), 'bill_id': billId, 'order_id': orderId});
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': cashierUserId,
+        'action': 'bill_created', 'entity_type': 'bill', 'entity_id': billId,
+        'reason': 'POS bill #' + billNo.toString() + ' created',
+        'details_json': jsonEncode({'billNo': billNo, 'orderNo': orderNo, 'totalMinor': total, 'source': 'pos'}),
+        'created_at': now,
+      });
       for (final adjustment in <({String type, int amount, String reason})>[
         if (discountMinor > 0) (type: 'discount', amount: discountMinor, reason: 'Manual checkout discount'),
         if (taxMinor > 0) (type: 'tax', amount: taxMinor, reason: 'Checkout tax'),
@@ -523,6 +531,13 @@ class BillingRepository {
       final allItems = await txn.rawQuery(
         'SELECT * FROM order_items WHERE order_id IN ($placeholders) ORDER BY added_at',
         orderIds);
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': userId,
+        'action': 'bill_settled', 'entity_type': 'bill', 'entity_id': billId,
+        'reason': 'Bill #' + billNo.toString() + ' received payment (' + status + ')',
+        'details_json': jsonEncode({'billNo': billNo, 'orderCount': orderIds.length, 'paymentMinor': paymentTotal, 'paidMinor': paidNow, 'totalMinor': total, 'status': status}),
+        'created_at': now,
+      });
       await SyncOutbox.enqueue(txn,
         branchId: branchId, aggregateType: 'table_order_settlement',
         aggregateId: billId,
