@@ -133,6 +133,7 @@ class BillingRepository {
         'tax_minor': taxMinor, 'service_charge_minor': serviceChargeMinor, 'total_minor': total,
         'status': status, 'created_at': now, 'posted_at': now,
       });
+      await txn.insert('bill_orders', {'bill_id': billId, 'order_id': orderId});
       for (final adjustment in <({String type, int amount, String reason})>[
         if (discountMinor > 0) (type: 'discount', amount: discountMinor, reason: 'Manual checkout discount'),
         if (taxMinor > 0) (type: 'tax', amount: taxMinor, reason: 'Checkout tax'),
