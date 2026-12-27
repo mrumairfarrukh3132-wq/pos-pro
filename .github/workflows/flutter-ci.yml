@@ -2,9 +2,9 @@ name: POS PRO Flutter CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase-21-owner-passwords-motion]
   pull_request:
-    branches: [main]
+    branches: [main, phase-21-owner-passwords-motion]
   workflow_dispatch:
 
 jobs:
