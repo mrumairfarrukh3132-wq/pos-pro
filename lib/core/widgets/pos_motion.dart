@@ -104,7 +104,7 @@ class _MagneticButtonState extends State<MagneticButton>{
 }
 
 class ToggleSquash extends StatelessWidget {
- const ToggleSquash({super.key,required this.value,required this.onChanged}); final bool value; final ValueChanged<bool> onChanged;
+ const ToggleSquash({super.key,required this.value,required this.onChanged}); final bool value; final ValueChanged<bool>? onChanged;
  @override Widget build(BuildContext context)=>AnimatedScale(scale:value?1.06:1,duration:const Duration(milliseconds:140),child:Switch(value:value,onChanged:onChanged));
 }
 
