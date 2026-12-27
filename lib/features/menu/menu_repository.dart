@@ -199,7 +199,7 @@ class MenuRepository {
       } else {
         await txn.update('menu_items', {
           'category_id': categoryId.isEmpty ? null : categoryId,
-          'kitchen_department_id': kitchenDepartmentId,
+          'kitchen_department_id': resolvedDepartmentId ?? kitchenDepartmentId,
           'name': clean, 'description': description.trim(),
           'is_available': available ? 1 : 0,
           'prep_time_minutes': prepTimeMinutes,
