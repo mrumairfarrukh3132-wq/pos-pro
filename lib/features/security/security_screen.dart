@@ -74,7 +74,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
    tabs.index==1?FloatingActionButton.extended(onPressed:busy?null:addRole,icon:const Icon(Icons.add),label:const Text('Add role')):null,
   body:!ready?Center(child:error==null?const CircularProgressIndicator():Text(error!)):TabBarView(controller:tabs,children:[
    RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
-    const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('PIN security'),subtitle:Text('Staff PINs are stored as salted cryptographic hashes, not plain text.'))),
+    const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('Password security'),subtitle:Text('Staff passwords are stored as salted cryptographic hashes, not plain text.'))),
     if(staff.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('No staff accounts yet. Add staff to get started.')),
     ...staff.map((u)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(u['display_name'] as String),
      subtitle:Text((u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
