@@ -91,12 +91,11 @@ class ShiftRepository {
     final name = cashierName.trim();
     if (name.isEmpty) throw ArgumentError('Cashier ka naam zaroori hai.');
     if (openingCashMinor < 0) throw ArgumentError('Opening cash negative nahi ho sakta.');
-    if (cashierPassword.length < 4 || cashierPassword.length > 6 ||
-        !cashierPassword.codeUnits.every((digit) => digit >= 48 && digit <= 57)) {
-      throw ArgumentError('PIN 4 se 6 digits ka hona chahiye.');
+    if (cashierPassword.length < 8 || cashierPassword.length > 64) {
+      throw ArgumentError('Password 8 se 64 characters ka hona chahiye.');
     }
     if (cashierPassword != confirmPassword) {
-      throw ArgumentError('PIN aur confirmation match nahi karte.');
+      throw ArgumentError('Password aur confirmation match nahi karte.');
     }
     await database.transaction((txn) async {
       final drawers = await txn.query(
