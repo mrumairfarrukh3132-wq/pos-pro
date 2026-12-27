@@ -84,8 +84,8 @@ class ShiftRepository {
     required String drawerId,
     required String branchId,
     required String cashierName,
-    required String cashierPin,
-    required String confirmPin,
+    required String cashierPassword,
+    required String confirmPassword,
     required int openingCashMinor,
   }) async {
     final name = cashierName.trim();
@@ -116,13 +116,13 @@ class ShiftRepository {
       final cashierId = users.isNotEmpty ? users.first['id']! as String : _uuid.v4();
       final existingPinHash = users.isNotEmpty ? users.first['pin_hash'] as String? : null;
       if (existingPinHash != null && !_verifyPin(cashierPin, existingPinHash)) {
-        throw StateError('Cashier PIN ghalat hai.');
+        throw StateError('Cashier password ghalat hai.');
       }
       final pinHash = existingPinHash ?? _hashPin(cashierPin);
       if (users.isEmpty) {
         final priorUsers = await txn.query('users', where: 'branch_id = ?', whereArgs: [branchId], limit: 1);
         if (priorUsers.isNotEmpty) {
-          throw StateError('Naya cashier pehle Users, roles & security mein create karein.');
+          throw StateError('Naya staff member pehle Owner se add karwayein.');
         }
         await txn.insert('users', {
           'id': cashierId, 'branch_id': branchId, 'display_name': name,
