@@ -4,6 +4,7 @@ import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'security_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
+import '../../core/widgets/pos_motion.dart';
 
 class SecurityScreen extends ConsumerStatefulWidget {
  const SecurityScreen({super.key});
@@ -45,6 +46,20 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))]));
   if(ok==true)await run(()=>repo!.resetPassword(branchId!,user['id'] as String,password.text));password.dispose();
  }
+ Future<void> toggleStaff(Map<String,Object?> user) async {
+  final active = (user['is_active'] as int) == 1;
+  if (!active) { await run(() => repo!.active(branchId!, user['id'] as String, true)); return; }
+  final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+    title: const Text('Deactivate staff account?'),
+    content: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text('Hold the button to deactivate ' + (user['display_name'] as String) + '.'),
+      const SizedBox(height: 14),
+      HoldToConfirm(label: Container(width: double.infinity, padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: Theme.of(ctx).colorScheme.errorContainer, borderRadius: BorderRadius.circular(12)), child: const Text('Press and hold to confirm', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800))), onConfirmed: () => Navigator.pop(ctx, true)),
+    ]),
+    actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel'))],
+  ));
+  if (confirmed == true) await run(() => repo!.active(branchId!, user['id'] as String, false));
+ }
  Future<void> addRole() async{
   final name=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
    title:const Text('Create role'),content:TextField(controller:name,decoration:const InputDecoration(labelText:'Role name')),
@@ -56,10 +71,10 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
   await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(ctx)=>StatefulBuilder(builder:(ctx,ss)=>SafeArea(child:Padding(
    padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,children:[
     Text((role['name'] as String)+' permissions',style:Theme.of(ctx).textTheme.titleLarge),
-    Flexible(child:ListView(shrinkWrap:true,children:items.map((p)=>SwitchListTile(
-     title:Text(p['description'] as String? ?? p['code'] as String),subtitle:Text(p['code'] as String),value:(p['enabled'] as int)==1,
-     onChanged:busy?null:(v)async{try{await repo!.setPermission(role['id'] as String,p['id'] as String,v);ss(()=>p['enabled']=v?1:0);}
-      catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+    Flexible(child:ListView(shrinkWrap:true,children:items.map((p)=>ListTile(
+     title:Text(p['description'] as String? ?? p['code'] as String),subtitle:Text(p['code'] as String),
+     trailing:ToggleSquash(value:(p['enabled'] as int)==1,onChanged:busy?null:(v)async{try{await repo!.setPermission(role['id'] as String,p['id'] as String,v);ss(()=>p['enabled']=v?1:0);}
+      catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}})
     )).toList())),
     Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Done')))
    ])))));
@@ -74,12 +89,11 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
    tabs.index==1?FloatingActionButton.extended(onPressed:busy?null:addRole,icon:const Icon(Icons.add),label:const Text('Add role')):null,
   body:!ready?Center(child:error==null?const CircularProgressIndicator():Text(error!)):TabBarView(controller:tabs,children:[
    RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
-    const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('Password security'),subtitle:Text('Staff passwords are stored as salted cryptographic hashes, not plain text.'))),
+    Card(child:ListTile(leading:CircleAvatar(backgroundColor:Colors.green,child:CheckmarkDraw(color:Colors.white)),title:const Text('Password security'),subtitle:const Text('Staff passwords are stored as salted cryptographic hashes, not plain text.'),trailing:AvatarFanOut(avatars:staff.take(4).map((u)=>CircleAvatar(radius:17,child:Text((u['display_name'] as String).characters.first.toUpperCase()))).toList()))),
     if(staff.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('No staff accounts yet. Add staff to get started.')),
     ...staff.map((u)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(u['display_name'] as String),
      subtitle:Text((u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
-     trailing:PopupMenuButton<String>(onSelected:(v){if(v=='password')resetPin(u);if(v=='toggle')run(()=>repo!.active(branchId!,u['id'] as String,(u['is_active'] as int)!=1));},
-      itemBuilder:(_)=>[const PopupMenuItem(value:'password',child:Text('Reset password')),PopupMenuItem(value:'toggle',child:Text((u['is_active'] as int)==1?'Deactivate':'Activate'))])))),
+     trailing:OriginAwareMenu(onSelected:(v){if(v=='password')resetPin(u);if(v=='toggle')toggleStaff(u);},child:const Icon(Icons.more_vert_rounded),items:[const PopupMenuItem(value:'password',child:Text('Reset password')),PopupMenuItem(value:'toggle',child:Text((u['is_active'] as int)==1?'Deactivate':'Activate'))])))),
    ])),
    RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
     const Card(child:ListTile(leading:Icon(Icons.admin_panel_settings),title:Text('Role-based permissions'),subtitle:Text('Select a role to control allowed actions. Owner permissions are protected.'))),
