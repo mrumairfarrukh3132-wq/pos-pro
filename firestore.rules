@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Anonymous Firebase identity is per installation, not a staff identity.
+    // Shared branch replication must wait for a secure device-pairing protocol.
+    match /devices/{deviceUid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == deviceUid;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
