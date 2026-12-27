@@ -92,6 +92,69 @@ class SecurityRepository {
             'reason':'First active account assigned as Owner','created_at':DateTime.now().toUtc().toIso8601String()});
         }
       }
+      // One-time, idempotent backfill of transaction history that already exists locally.
+      final oldBills = await txn.rawQuery("""
+        SELECT b.id,b.bill_no,b.total_minor,b.status,b.created_at,b.posted_at,
+          COALESCE(
+            (SELECT s.cashier_id FROM payments p JOIN shifts s ON s.id=p.shift_id
+             WHERE p.bill_id=b.id ORDER BY p.received_at LIMIT 1),
+            (SELECT ot.user_id FROM bill_orders bo JOIN orders o ON o.id=bo.order_id
+             JOIN order_takers ot ON ot.id=o.order_taker_id WHERE bo.bill_id=b.id LIMIT 1)
+          ) AS actor_id
+        FROM bills b WHERE b.branch_id=? ORDER BY b.created_at
+      """, [branchId]);
+      for (final bill in oldBills) {
+        final billId = bill['id'] as String;
+        final created = await txn.query('audit_logs', columns: ['id'],
+          where: "branch_id=? AND action='bill_created' AND entity_id=?",
+          whereArgs: [branchId, billId], limit: 1);
+        if (created.isEmpty) {
+          await txn.insert('audit_logs', {
+            'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': bill['actor_id'],
+            'action': 'bill_created', 'entity_type': 'bill', 'entity_id': billId,
+            'reason': 'Historical bill #' + bill['bill_no'].toString() + ' imported from saved POS records',
+            'details_json': jsonEncode({'billNo': bill['bill_no'], 'totalMinor': bill['total_minor'], 'status': bill['status'], 'historicalBackfill': true}),
+            'created_at': bill['created_at'],
+          });
+        }
+        if (bill['status'] == 'paid' || bill['status'] == 'partial') {
+          final settled = await txn.query('audit_logs', columns: ['id'],
+            where: "branch_id=? AND action='bill_settled' AND entity_id=?",
+            whereArgs: [branchId, billId], limit: 1);
+          if (settled.isEmpty) {
+            await txn.insert('audit_logs', {
+              'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': bill['actor_id'],
+              'action': 'bill_settled', 'entity_type': 'bill', 'entity_id': billId,
+              'reason': 'Historical bill #' + bill['bill_no'].toString() + ' payment recorded',
+              'details_json': jsonEncode({'billNo': bill['bill_no'], 'totalMinor': bill['total_minor'], 'status': bill['status'], 'historicalBackfill': true}),
+              'created_at': bill['posted_at'] ?? bill['created_at'],
+            });
+          }
+        }
+      }
+      final oldOrders = await txn.rawQuery("""
+        SELECT o.id,o.order_no,o.source,o.opened_at,o.table_id,
+          COALESCE(ot.user_id,(SELECT oi.added_by FROM order_items oi WHERE oi.order_id=o.id AND oi.added_by IS NOT NULL LIMIT 1)) AS actor_id,
+          (SELECT COUNT(*) FROM kot_tickets kt WHERE kt.order_id=o.id) AS kot_count,
+          (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id=o.id) AS item_count
+        FROM orders o LEFT JOIN order_takers ot ON ot.id=o.order_taker_id
+        WHERE o.branch_id=? ORDER BY o.opened_at
+      """, [branchId]);
+      for (final order in oldOrders) {
+        final orderId = order['id'] as String;
+        final exists = await txn.query('audit_logs', columns: ['id'],
+          where: "branch_id=? AND action='order_sent_to_kitchen' AND entity_id=?",
+          whereArgs: [branchId, orderId], limit: 1);
+        if (exists.isEmpty) {
+          await txn.insert('audit_logs', {
+            'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': order['actor_id'],
+            'action': 'order_sent_to_kitchen', 'entity_type': 'order', 'entity_id': orderId,
+            'reason': 'Historical order #' + order['order_no'].toString() + ' imported from saved POS records',
+            'details_json': jsonEncode({'orderNo': order['order_no'], 'source': order['source'], 'tableId': order['table_id'], 'itemCount': order['item_count'], 'kotCount': order['kot_count'], 'historicalBackfill': true}),
+            'created_at': order['opened_at'],
+          });
+        }
+      }
       final now=DateTime.now().toUtc().toIso8601String();
       await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'security_defaults_checked',
         'entity_type':'security','entity_id':branchId,'reason':'Default roles and permissions initialized','created_at':now});
