@@ -113,6 +113,11 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                             Text(
                               '${ticket['department_name'] ?? 'Kitchen'} • $orderType${tableName == null ? '' : ' • Table $tableName'}',
                             ),
+                            Row(children: [
+                              const Icon(Icons.person_outline_rounded, size: 15),
+                              const SizedBox(width: 5),
+                              Expanded(child: Text('Order taker: ${ticket['order_taker_name'] ?? ((ticket['source'] == 'qr') ? 'Customer QR' : 'POS Staff')}')),
+                            ]),
                             Text('Order placed: ${ticket['order_opened_at']} • KOT sent: ${ticket['sent_at'] ?? createdAt}'),
                             Text(
                               'Waiting: ${_age(createdAt)}',
