@@ -66,7 +66,7 @@ class AvatarFanOut extends StatelessWidget {
 class ToastStack extends StatelessWidget {
  const ToastStack({super.key,required this.children}); final List<Widget> children;
  @override Widget build(BuildContext context)=>Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-  for(var i=0;i<children.length;i++)AnimatedSlide(offset:Offset.zero,duration:Duration(milliseconds:180+i*45),child:Padding(padding:const EdgeInsets.only(bottom:8),child:children[i]))]);
+  for(var i=0;i<children.length;i++)TweenAnimationBuilder<Offset>(tween:Tween(begin:const Offset(0,.16),end:Offset.zero),duration:Duration(milliseconds:220+i*55),curve:Curves.easeOutCubic,builder:(context,offset,child)=>Transform.translate(offset:Offset(0,offset.dy*24),child:child),child:Padding(padding:const EdgeInsets.only(bottom:8),child:children[i]))]);
 }
 
 class SwipeActionTile extends StatelessWidget {
@@ -120,7 +120,7 @@ class HoldToConfirm extends StatefulWidget {
 class _HoldToConfirmState extends State<HoldToConfirm> with SingleTickerProviderStateMixin{
  late final AnimationController controller=AnimationController(vsync:this,duration:widget.holdDuration)..addStatusListener((s){if(s==AnimationStatus.completed)widget.onConfirmed();});
  @override void dispose(){controller.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>GestureDetector(onLongPressStart:(_)=>controller.forward(),onLongPressEnd:(_)=>controller.reverse(),child:Stack(alignment:Alignment.center,children:[widget.label,Positioned.fill(child:IgnorePointer(child:LinearProgressIndicator(value:controller.value,backgroundColor:Colors.transparent)))]));
+ @override Widget build(BuildContext context)=>GestureDetector(onLongPressStart:(_)=>controller.forward(),onLongPressEnd:(_)=>controller.reverse(),child:AnimatedBuilder(animation:controller,builder:(context,_)=>Stack(alignment:Alignment.center,children:[widget.label,Positioned.fill(child:IgnorePointer(child:LinearProgressIndicator(value:controller.value,backgroundColor:Colors.transparent)))])));
 }
 
 class ButtonToProgress extends StatelessWidget {
@@ -143,8 +143,8 @@ class _Skeleton extends StatelessWidget {
 }
 
 class OriginAwareMenu extends StatelessWidget {
- const OriginAwareMenu({super.key,required this.child,required this.items}); final Widget child; final List<PopupMenuEntry<String>> items;
- @override Widget build(BuildContext context)=>PopupMenuButton<String>(itemBuilder:(_)=>items,tooltip:'More actions',child:child);
+ const OriginAwareMenu({super.key,required this.child,required this.items,this.onSelected}); final Widget child; final List<PopupMenuEntry<String>> items; final ValueChanged<String>? onSelected;
+ @override Widget build(BuildContext context)=>PopupMenuButton<String>(itemBuilder:(_)=>items,onSelected:onSelected,tooltip:'More actions',child:child);
 }
 
 class VelocityTiltCard extends StatefulWidget {
