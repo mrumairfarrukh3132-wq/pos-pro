@@ -406,7 +406,10 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
             const Text('This device is linked to the business but is not yet approved for the active branch.'),
             if (cloudMembership!['role'] == 'owner')
               FilledButton.icon(onPressed: busy ? null : claimCloudOwner,
-                icon: const Icon(Icons.add_link), label: const Text('Register this branch')),
+                icon: const Icon(Icons.add_link), label: const Text('Register this branch'))
+            else
+              OutlinedButton.icon(onPressed: busy ? null : requestCloudPairing,
+                icon: const Icon(Icons.qr_code), label: const Text('Request branch access')),
           ] else ...[
             Text('Approved cloud role: ' + (cloudMembership!['role'] ?? 'member').toString()),
             const SizedBox(height: 8),
