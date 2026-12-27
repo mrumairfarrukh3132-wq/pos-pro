@@ -25,6 +25,7 @@ import 'features/security/app_entry_screen.dart';
 import 'features/orders/order_taker_screen.dart';
 import 'features/qr/qr_menu_screen.dart';
 import 'features/sync/sync_screen.dart';
+import 'features/sync/cloud_sync_runner.dart';
 import 'features/backup/backup_screen.dart';
 
 CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
@@ -83,13 +84,15 @@ class PosProApp extends StatelessWidget {
         GoRoute(path: '/security', pageBuilder: (context, state) => _page(state, const PermissionGate(permission: 'users.manage', child: SecurityScreen()))),
       ],
     );
-    return MaterialApp.router(
-      title: 'POS PRO',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      routerConfig: router,
+    return CloudSyncRunner(
+      child: MaterialApp.router(
+        title: 'POS PRO',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.system,
+        routerConfig: router,
+      ),
     );
   }
 }
