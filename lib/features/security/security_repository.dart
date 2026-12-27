@@ -65,6 +65,10 @@ class SecurityRepository {
         'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','kitchen.setup','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage'],
         'Cashier':['dashboard.view','sales.create','orders.create','customers.manage','shifts.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],
       };
+      final managerRows = await txn.query('roles', where: 'name=?', whereArgs: ['Manager'], limit: 1);
+      if (managerRows.isNotEmpty) {
+        await txn.delete('role_permissions', where: 'role_id=? AND permission_id=?', whereArgs: [managerRows.first['id'], 'audit.view']);
+      }
       for(final e in presets.entries){
         final rows=await txn.query('roles',where:'name=?',whereArgs:[e.key],limit:1);
         final id=rows.isEmpty?_uuid.v4():rows.first['id'] as String;
