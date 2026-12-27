@@ -89,7 +89,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
    tabs.index==1?FloatingActionButton.extended(onPressed:busy?null:addRole,icon:const Icon(Icons.add),label:const Text('Add role')):null,
   body:!ready?Center(child:error==null?const CircularProgressIndicator():Text(error!)):TabBarView(controller:tabs,children:[
    RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
-    Card(child:ListTile(leading:CircleAvatar(backgroundColor:Colors.green,child:CheckmarkDraw(color:Colors.white)),title:const Text('Password security'),subtitle:const Text('Staff passwords are stored as salted cryptographic hashes, not plain text.'),trailing:AvatarFanOut(avatars:staff.take(4).map((u)=>CircleAvatar(radius:17,child:Text((u['display_name'] as String).characters.first.toUpperCase()))).toList()))),
+    Card(child:ListTile(leading:CircleAvatar(backgroundColor:Colors.green,child:CheckmarkDraw(color:Colors.white)),title:const Text('Password security'),subtitle:const Text('Staff passwords are stored as salted cryptographic hashes, not plain text.'),trailing:AvatarFanOut(avatars:staff.take(4).map((u)=>CircleAvatar(radius:17,child:Text((u['display_name'] as String).substring(0,1).toUpperCase()))).toList()))),
     if(staff.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('No staff accounts yet. Add staff to get started.')),
     ...staff.map((u)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(u['display_name'] as String),
      subtitle:Text((u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
