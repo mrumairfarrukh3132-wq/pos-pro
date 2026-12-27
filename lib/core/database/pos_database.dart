@@ -225,9 +225,9 @@ class PosDatabase {
       unit_price_minor INTEGER NOT NULL, line_total_minor INTEGER NOT NULL
     )''',
     '''CREATE TABLE bill_orders (
-      bill_id TEXT NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
+      id TEXT PRIMARY KEY, bill_id TEXT NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
       order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
-      PRIMARY KEY(bill_id, order_id), UNIQUE(order_id)
+      UNIQUE(bill_id, order_id), UNIQUE(order_id)
     )''',
     '''CREATE TABLE payments (
       id TEXT PRIMARY KEY, bill_id TEXT NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
