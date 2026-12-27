@@ -123,7 +123,7 @@ class BillingRepository {
       final billNo = billRows.first['next_no']! as int;
       await txn.insert('orders', {
         'id': orderId, 'branch_id': branchId, 'order_no': orderNo,
-        'order_type': orderType, 'table_id': tableId, 'customer_id': customerId, 'status': 'open',
+        'order_type': orderType, 'source': 'pos', 'table_id': tableId, 'customer_id': customerId, 'status': 'open',
         'opened_at': now, 'updated_at': now,
       });
       final status = paymentMinor == 0 ? 'unpaid' : paymentMinor == total ? 'paid' : 'partial';
@@ -166,7 +166,7 @@ class BillingRepository {
           'variant_name_snapshot': line.variant?.name,
           'qty_milli': line.quantity * 1000,
           'unit_price_minor': line.effectiveUnitPriceMinor, 'discount_minor': 0,
-          'tax_minor': 0, 'status': 'new', 'added_at': now,
+          'tax_minor': 0, 'status': 'new', 'prep_time_minutes': line.item.prepTimeMinutes, 'added_at': now,
         });
         for (final addon in line.selectedAddons) {
           await txn.insert('order_item_modifiers', {
