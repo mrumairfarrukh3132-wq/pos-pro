@@ -13,7 +13,7 @@ class PrinterAutoPrintService {
     final billRows = await database.raw.rawQuery('''
       SELECT b.id, b.bill_no, b.order_id, b.subtotal_minor, b.discount_minor,
         b.tax_minor, b.service_charge_minor, b.total_minor, b.created_at,
-        o.order_no, o.order_type, t.name AS table_name,
+        o.order_no, o.order_type, o.source, t.name AS table_name,
         (SELECT GROUP_CONCAT(DISTINCT ot.display_name) FROM bill_orders bo2 JOIN orders o2 ON o2.id=bo2.order_id JOIN order_takers ot ON ot.id=o2.order_taker_id WHERE bo2.bill_id=b.id AND ot.display_name IS NOT NULL) AS order_taker_name,
         (SELECT GROUP_CONCAT(o2.order_no, ', ') FROM bill_orders bo2 JOIN orders o2 ON o2.id=bo2.order_id WHERE bo2.bill_id=b.id) AS order_numbers,
         br.id AS branch_id, bus.name AS restaurant_name,
@@ -141,6 +141,7 @@ class PrinterAutoPrintService {
     if (table != null) ticket.text('Table: $table');
     final orderTaker = bill['order_taker_name'] as String?;
     if (orderTaker != null && orderTaker.isNotEmpty) ticket.text('Order taker: $orderTaker');
+    if (orderTaker == null && bill['source'] == 'qr') ticket.text('Order source: Customer QR');
     if (showBillTime) ticket.text('Bill time: ${_date(bill['created_at'] as String)}');
     ticket.separator();
     for (final item in items) {
