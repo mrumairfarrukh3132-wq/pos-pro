@@ -120,7 +120,7 @@ class ShiftRepository {
       }
       final pinHash = existingPinHash ?? _hashPin(cashierPin);
       if (users.isEmpty) {
-        final priorUsers = await txn.query('users', where: 'branch_id = ?', whereArgs: [branchId], limit: 1);
+        final priorUsers = await txn.query('users', where: 'branch_id = ? AND is_active = 1', whereArgs: [branchId], limit: 1);
         if (priorUsers.isNotEmpty) {
           throw StateError('Naya staff member pehle Owner se add karwayein.');
         }
