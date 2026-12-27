@@ -85,11 +85,13 @@ service cloud.firestore {
             && request.resource.data.eventUuid == eventId
             && request.resource.data.branchId == branchId
             && request.resource.data.sourceDeviceUid == request.auth.uid
+            && request.resource.data.publishedAt == request.time
             && request.resource.data.payloadJson is string
             && request.resource.data.payloadJson.size() <= 131072;
           allow update: if isMember(businessId, branchId)
             && resource.data.sourceDeviceUid == request.auth.uid
-            && request.resource.data == resource.data;
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publishedAt'])
+            && request.resource.data.publishedAt == request.time;
           allow delete: if false;
         }
       }
