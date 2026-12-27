@@ -27,7 +27,7 @@ class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScr
     return Scaffold(
       drawer: const PosNavigationDrawer(),
       bottomNavigationBar: const PosBottomNavigationBar(),
-      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Kitchen departments')),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Category-linked KOT stations')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(),
         icon: const Icon(Icons.add),
