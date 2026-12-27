@@ -23,9 +23,10 @@ class MenuAddon {
 class MenuItem {
   const MenuItem({required this.id, required this.name, required this.categoryId,
     required this.description, required this.available, required this.channelPrices,
-    required this.variants, required this.addons, this.kitchenDepartmentId});
+    required this.variants, required this.addons, required this.prepTimeMinutes, this.kitchenDepartmentId});
   final String id, name, categoryId, description;
   final String? kitchenDepartmentId;
+  final int prepTimeMinutes;
   final bool available;
   final Map<String, int> channelPrices;
   final List<MenuVariant> variants;
@@ -86,6 +87,7 @@ class MenuRepository {
         kitchenDepartmentId: row['kitchen_department_id'] as String?,
         categoryId: row['category_id'] as String? ?? '',
         description: row['description'] as String? ?? '',
+        prepTimeMinutes: row['prep_time_minutes'] as int? ?? 15,
         available: (row['is_available'] as int? ?? 1) == 1,
         channelPrices: {for (final p in priceRows) p['channel']! as String: p['price_minor']! as int},
         variants: variantRows.map((v) => MenuVariant(
@@ -116,12 +118,13 @@ class MenuRepository {
   Future<void> saveItem({
     String? id, required String branchId, required String name,
     required String categoryId, String? kitchenDepartmentId, required Map<String, int> channelPrices,
-    required String description, required bool available,
+    required String description, required bool available, required int prepTimeMinutes,
     required List<({String name, int priceMinor})> variants,
     required List<({String name, int priceDeltaMinor})> addons,
   }) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Item name is required.');
+    if (prepTimeMinutes < 1 || prepTimeMinutes > 1440) throw ArgumentError('Preparation time 1 se 1440 minutes ke darmiyan hona chahiye.');
     if (channelPrices.values.any((price) => price < 0) ||
         variants.any((v) => v.priceMinor < 0) ||
         addons.any((a) => a.priceDeltaMinor < 0)) {
@@ -136,6 +139,7 @@ class MenuRepository {
           'kitchen_department_id': kitchenDepartmentId,
           'name': clean, 'description': description.trim(),
           'is_available': available ? 1 : 0,
+          'prep_time_minutes': prepTimeMinutes,
         });
       } else {
         await txn.update('menu_items', {
