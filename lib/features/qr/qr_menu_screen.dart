@@ -7,6 +7,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/widgets/pos_navigation.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'qr_ordering_service.dart';
+import '../../core/widgets/pos_motion.dart';
 
 class QrMenuScreen extends ConsumerStatefulWidget {
   const QrMenuScreen({super.key});
@@ -115,7 +116,7 @@ class _QrMenuScreenState extends ConsumerState<QrMenuScreen> {
   Widget build(BuildContext context) => Scaffold(
     drawer: const PosNavigationDrawer(),
     bottomNavigationBar: const PosBottomNavigationBar(),
-    appBar: AppBar(leading: const PosMenuButton(), title: const Text('QR self-ordering')),
+    appBar: AppBar(leading: const PosMenuButton(), title: const Text('QR self-ordering'), actions: [const LiquidHeart(initialValue: true), const SizedBox(width: 8)]),
     body: _loading
       ? const Center(child: CircularProgressIndicator())
       : ListView(
