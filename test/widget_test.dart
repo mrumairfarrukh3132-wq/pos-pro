@@ -19,7 +19,8 @@ void main() {
         child: const DashboardScreen(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('POS PRO'), findsOneWidget);
     expect(find.text('Restaurant overview'), findsOneWidget);
   });
