@@ -92,7 +92,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     return Scaffold(
       drawer: const PosNavigationDrawer(),
       bottomNavigationBar: const PosBottomNavigationBar(),
-      appBar: AppBar(leading: const PosMenuButton(),title: const Text('New sale')),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('New order')),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Database error: $e')),
