@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 /// Lightweight, offline-first motion primitives used across POS PRO.
 class DarkModeWipe extends StatelessWidget {
@@ -85,7 +86,7 @@ class _CheckPainter extends CustomPainter {
 
 class CarouselDepth extends StatelessWidget {
  const CarouselDepth({super.key,required this.controller,required this.children}); final PageController controller; final List<Widget> children;
- @override Widget build(BuildContext context)=>PageView.builder(controller:controller,itemCount:children.length,itemBuilder:(context,index)=>AnimatedBuilder(animation:controller,child:children[index],builder:(context,child){final page=controller.hasClients?(controller.page??controller.initialPage.toDouble()):controller.initialPage.toDouble();final delta=(page-index).abs().clamp(0.0,1.0);return Transform.scale(scale:1-.08*delta,child:Transform.translate(offset:Offset(0,18*delta),child:Opacity(opacity:1-.18*delta,child:child)));}));
+ @override Widget build(BuildContext context)=>PageView.builder(controller:controller,itemCount:children.length,itemBuilder:(context,index)=>AnimatedBuilder(animation:controller,child:children[index],builder:(context,child){final page=controller.hasClients?(controller.page??controller.initialPage.toDouble()):controller.initialPage.toDouble();final delta=(page-index).abs().clamp(0.0,1.0).toDouble();return Transform.scale(scale:1-.08*delta,child:Transform.translate(offset:Offset(0,18*delta),child:Opacity(opacity:1-.18*delta,child:child)));}));
 }
 
 class DeleteCollapse extends StatelessWidget {
@@ -99,7 +100,7 @@ class MagneticButton extends StatefulWidget {
 }
 class _MagneticButtonState extends State<MagneticButton>{
  Offset offset=Offset.zero;
- @override Widget build(BuildContext context)=>GestureDetector(onPanUpdate:(d)=>setState(()=>offset=Offset((offset.dx+d.delta.dx).clamp(-5,5),(offset.dy+d.delta.dy).clamp(-5,5))),onPanEnd:(_)=>setState(()=>offset=Offset.zero),onTap:widget.onPressed,child:AnimatedContainer(duration:const Duration(milliseconds:180),transform:Matrix4.translationValues(offset.dx,offset.dy,0),child:widget.child));
+ @override Widget build(BuildContext context)=>GestureDetector(onPanUpdate:(d)=>setState(()=>offset=Offset((offset.dx+d.delta.dx).clamp(-5.0,5.0).toDouble(),(offset.dy+d.delta.dy).clamp(-5.0,5.0).toDouble())),onPanEnd:(_)=>setState(()=>offset=Offset.zero),onTap:widget.onPressed,child:AnimatedContainer(duration:const Duration(milliseconds:180),transform:Matrix4.translationValues(offset.dx,offset.dy,0),child:widget.child));
 }
 
 class ToggleSquash extends StatelessWidget {
@@ -124,7 +125,7 @@ class _HoldToConfirmState extends State<HoldToConfirm> with SingleTickerProvider
 
 class ButtonToProgress extends StatelessWidget {
  const ButtonToProgress({super.key,required this.busy,required this.label,required this.onPressed}); final bool busy; final String label; final VoidCallback? onPressed;
- @override Widget build(BuildContext context)=>AnimatedContainer(duration:const Duration(milliseconds:220),width:busy?54:double.infinity,child:FilledButton(onPressed:busy?null:onPressed,child:AnimatedSwitcher(duration:const Duration(milliseconds:180),child:busy?const SizedBox(key:ValueKey('busy'),height:18,width:18,child:CircularProgressIndicator(strokeWidth:2)):Text(label,key:const ValueKey('label')))));
+ @override Widget build(BuildContext context)=>AnimatedContainer(duration:const Duration(milliseconds:220),width:busy?54.0:double.infinity,child:FilledButton(onPressed:busy?null:onPressed,child:AnimatedSwitcher(duration:const Duration(milliseconds:180),child:busy?const SizedBox(key:ValueKey('busy'),height:18,width:18,child:CircularProgressIndicator(strokeWidth:2)):Text(label,key:const ValueKey('label')))));
 }
 
 class SearchExpand extends StatelessWidget {
@@ -152,7 +153,7 @@ class VelocityTiltCard extends StatefulWidget {
 }
 class _VelocityTiltCardState extends State<VelocityTiltCard>{
  double x=0,y=0;
- @override Widget build(BuildContext context)=>GestureDetector(onPanUpdate:(d)=>setState((){x=(x+d.delta.dx*.002).clamp(-.08,.08);y=(y+d.delta.dy*.002).clamp(-.08,.08);}),onPanEnd:(_)=>setState((){x=0;y=0;}),child:AnimatedContainer(duration:const Duration(milliseconds:180),transform:Matrix4.identity()..setEntry(3,2,.001)..rotateX(y)..rotateY(x),child:widget.child));
+ @override Widget build(BuildContext context)=>GestureDetector(onPanUpdate:(d)=>setState((){x=(x+d.delta.dx*.002).clamp(-.08,.08).toDouble();y=(y+d.delta.dy*.002).clamp(-.08,.08).toDouble();}),onPanEnd:(_)=>setState((){x=0;y=0;}),child:AnimatedContainer(duration:const Duration(milliseconds:180),transform:Matrix4.identity()..setEntry(3,2,.001)..rotateX(y)..rotateY(x),child:widget.child));
 }
 
 class LiquidHeart extends StatefulWidget {
