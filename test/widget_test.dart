@@ -1,11 +1,22 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pos_pro/features/dashboard/dashboard_repository.dart';
 import 'package:pos_pro/features/dashboard/dashboard_screen.dart';
 
 void main() {
   testWidgets('shows POS PRO dashboard', (tester) async {
+    final router = GoRouter(
+      initialLocation: '/dashboard',
+      routes: [
+        GoRoute(
+          path: '/dashboard',
+          builder: (context, state) => const DashboardScreen(),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -17,7 +28,7 @@ void main() {
             currencyCode: 'PKR',
           )),
         ],
-        child: const MaterialApp(home: DashboardScreen()),
+        child: MaterialApp.router(routerConfig: router),
       ),
     );
     await tester.pump();
