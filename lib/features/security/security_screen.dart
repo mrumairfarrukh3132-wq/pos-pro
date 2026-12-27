@@ -43,7 +43,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
   final password=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
    title:Text('Reset password: '+(user['display_name'] as String)),content:TextField(controller:password,obscureText:true,keyboardType:TextInputType.visiblePassword,maxLength:64,decoration:const InputDecoration(labelText:'New password (8–64 characters)')),
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))]));
-  if(ok==true)await run(()=>repo!.resetPin(branchId!,user['id'] as String,password.text));password.dispose();
+  if(ok==true)await run(()=>repo!.resetPassword(branchId!,user['id'] as String,password.text));password.dispose();
  }
  Future<void> addRole() async{
   final name=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
