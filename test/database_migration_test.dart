@@ -22,6 +22,9 @@ void main() {
       await db.execute('CREATE TABLE branches (id TEXT PRIMARY KEY)');
       await db.execute('CREATE TABLE kitchen_departments (id TEXT PRIMARY KEY, branch_id TEXT)');
       await db.execute('CREATE TABLE menu_items (id TEXT PRIMARY KEY)');
+      await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY, branch_id TEXT, order_no INTEGER)');
+      await db.execute('CREATE TABLE order_items (id TEXT PRIMARY KEY, order_id TEXT)');
+      await db.execute('CREATE TABLE bills (id TEXT PRIMARY KEY, order_id TEXT)');
       await db.execute('CREATE TABLE sync_inbox (id TEXT PRIMARY KEY, event_uuid TEXT, source_device_id TEXT, received_at TEXT, result TEXT)');
     });
     await DatabaseMigrations.upgrade(db, 1, DatabaseMigrations.latestVersion);
