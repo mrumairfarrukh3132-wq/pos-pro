@@ -288,7 +288,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
                   for (final line in _cart)
                     DeleteCollapse(visible: !_removingCartLines.contains(line.hashCode), child: SwipeActionTile(
                       key: ValueKey(line.hashCode),
-                      onDismiss: () => _removeCartLine(line),
+                      onDismiss: () => setState(() => _cart.remove(line)),
                       background: const Padding(padding: EdgeInsets.all(18), child: Icon(Icons.delete_outline_rounded, color: Colors.red)),
                       child: Row(
                         children: [
