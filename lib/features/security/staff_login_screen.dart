@@ -6,6 +6,7 @@ import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'security_repository.dart';
 import 'session_store.dart';
+import '../../core/widgets/pos_motion.dart';
 
 class StaffLoginScreen extends ConsumerStatefulWidget {
   const StaffLoginScreen({super.key});
@@ -142,12 +143,10 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                       if (_error != null)
                         Padding(padding: const EdgeInsets.only(bottom: 10),
                           child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-                      FilledButton.icon(
-                        onPressed: _busy || _selectedUserId == null ? null : _login,
-                        icon: _busy
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.login_rounded),
-                        label: Text(_busy ? 'Checking...' : 'Login'),
+                      ButtonToProgress(
+                        busy: _busy,
+                        label: 'Login securely',
+                        onPressed: _selectedUserId == null ? null : _login,
                       ),
                     ],
                     if (_error != null && _users.isEmpty)
