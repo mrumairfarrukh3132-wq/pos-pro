@@ -78,6 +78,7 @@ service cloud.firestore {
           allow read: if isOwner(businessId) || isMember(businessId, branchId);
           allow create: if isMember(businessId, branchId)
             && request.resource.data.eventUuid == eventId
+            && request.resource.data.branchId == branchId
             && request.resource.data.sourceDeviceUid == request.auth.uid
             && request.resource.data.payloadJson is string
             && request.resource.data.payloadJson.size() <= 131072;
