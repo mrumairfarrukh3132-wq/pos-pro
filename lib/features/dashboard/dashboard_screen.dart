@@ -127,7 +127,23 @@ class DashboardScreen extends ConsumerWidget {
                   ],
                 ),
                 if (data != null) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: .45),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.info_outline_rounded, size: 16, color: muted),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(
+                        'Profit is not estimated here because ingredient cost is not yet captured reliably at each sale.',
+                        style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                      )),
+                    ]),
+                  ),
+                  const SizedBox(height: 8),
                   _HourlySalesCard(data: data),
                 ],
                 const SizedBox(height: 22),
