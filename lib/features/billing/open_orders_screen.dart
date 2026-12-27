@@ -20,6 +20,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
   String? _shiftId;
   bool _loading = true;
   bool _busy = false;
+  String _filter = 'all';
   String? _error;
 
   @override
@@ -51,21 +52,28 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         if (shifts.isNotEmpty) shiftId = shifts.first['id'] as String;
       }
       final rows = await db.raw.rawQuery("""
-        SELECT o.id,o.order_no,o.order_type,o.opened_at,t.name AS table_name,
-          h.name AS hall_name,
-          COALESCE(
-            (SELECT b.total_minor FROM bills b WHERE b.order_id=o.id ORDER BY b.created_at DESC LIMIT 1),
-            (SELECT SUM((oi.unit_price_minor * oi.qty_milli) / 1000)
-              FROM order_items oi WHERE oi.order_id=o.id),0
-          ) AS total_minor,
+        SELECT MIN(o.id) AS id, MIN(o.order_no) AS order_no,
+          MAX(o.order_type) AS order_type, MIN(o.opened_at) AS opened_at,
+          t.id AS table_id, t.name AS table_name, h.name AS hall_name,
+          GROUP_CONCAT(o.order_no, ', ') AS order_numbers,
+          MAX(CASE WHEN o.source='qr' THEN 1 ELSE 0 END) AS has_qr,
+          SUM((SELECT COALESCE(SUM((oi.unit_price_minor * oi.qty_milli) / 1000),0)
+            FROM order_items oi WHERE oi.order_id=o.id)) AS total_minor,
           COALESCE((SELECT SUM(p.amount_minor) FROM payments p
             JOIN bills b ON b.id=p.bill_id
-            WHERE b.order_id=o.id AND p.status='captured'),0) AS paid_minor
+            JOIN bill_orders bo ON bo.bill_id=b.id
+            WHERE bo.order_id IN (
+              SELECT o2.id FROM orders o2
+              WHERE o2.branch_id=o.branch_id AND o2.status='open'
+                AND ((o.table_id IS NOT NULL AND o2.table_id=o.table_id)
+                  OR (o.table_id IS NULL AND o2.id=o.id))
+            ) AND p.status='captured'),0) AS paid_minor
         FROM orders o
         LEFT JOIN dining_tables t ON t.id=o.table_id
         LEFT JOIN halls h ON h.id=t.hall_id
         WHERE o.branch_id=? AND o.status='open'
-        ORDER BY o.opened_at ASC
+        GROUP BY CASE WHEN o.table_id IS NULL THEN o.id ELSE o.table_id END
+        ORDER BY MIN(o.opened_at) ASC
       """, [profile.branchId]);
       final orders = rows.where((row) =>
         (row['total_minor'] as num).toInt() > (row['paid_minor'] as num).toInt()).toList();
@@ -82,6 +90,9 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
       if (mounted) setState(() { _loading = false; _error = error.toString(); });
     }
   }
+
+  List<Map<String, Object?>> get _visibleOrders => _orders.where((order) =>
+    _filter == 'all' || (_filter == 'qr' && (order['has_qr'] as int? ?? 0) == 1)).toList();
 
   String _money(int amount) => 'Rs ${(amount / 100).toStringAsFixed(2)}';
 
@@ -187,28 +198,35 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
     bottomNavigationBar: const PosBottomNavigationBar(),
     appBar: AppBar(
       leading: const PosMenuButton(),
-      title: const Text('Open orders & billing'),
+      title: const Text('Pending orders & billing'),
       actions: [IconButton(onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh_rounded))],
     ),
     body: _loading
       ? const Center(child: CircularProgressIndicator())
       : _error != null
         ? Center(child: Text(_error!))
-        : _orders.isEmpty
+        : _visibleOrders.isEmpty
           ? RefreshIndicator(
               onRefresh: _load,
               child: ListView(children: const [
                 SizedBox(height: 220),
-                Center(child: Text('No unpaid orders. Waiter and QR orders will appear here.')),
+                Center(child: Text(_filter == 'qr' ? 'No pending customer QR orders.' : 'No pending table orders.')),
               ]),
             )
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView.builder(
                 padding: const EdgeInsets.all(12),
-                itemCount: _orders.length,
+                itemCount: _visibleOrders.length + 1,
                 itemBuilder: (context, index) {
-                  final order = _orders[index];
+                  if (index == 0) return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Wrap(spacing: 8, children: [
+                      ChoiceChip(label: const Text('All pending tables'), selected: _filter == 'all', onSelected: (_) => setState(() => _filter = 'all')),
+                      ChoiceChip(label: const Text('Customer QR orders'), selected: _filter == 'qr', onSelected: (_) => setState(() => _filter = 'qr')),
+                    ]),
+                  );
+                  final order = _visibleOrders[index - 1];
                   final total = (order['total_minor'] as num).toInt();
                   final paid = (order['paid_minor'] as num).toInt();
                   final remaining = total - paid;
@@ -221,11 +239,14 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(children: [
-                            Expanded(child: Text('Order #${order['order_no']}',
+                            Expanded(child: Text('Orders #${order['order_numbers'] ?? order['order_no']}',
                               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold))),
                             Chip(label: Text((order['order_type'] as String).replaceAll('_', ' ').toUpperCase())),
                           ]),
                           Text(table == null ? 'No table' : '${order['hall_name']} • Table $table'),
+                          if ((order['has_qr'] as int? ?? 0) == 1)
+                            const Chip(label: Text('Includes customer QR order')),
+                          Text('First order: ${order['opened_at']}'),
                           Text('Opened: ${order['opened_at']}'),
                           const Divider(),
                           _row('Total', total),
