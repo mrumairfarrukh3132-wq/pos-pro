@@ -325,6 +325,7 @@ class BillingRepository {
         'order_items': orderItems,
         'order_item_modifiers': modifiers,
         'bills': await txn.query('bills', where: 'id = ?', whereArgs: [billId]),
+        'bill_orders': await txn.query('bill_orders', where: 'bill_id = ?', whereArgs: [billId]),
         'bill_items': await txn.query('bill_items', where: 'bill_id = ?', whereArgs: [billId]),
         'bill_adjustments': await txn.query('bill_adjustments', where: 'bill_id = ?', whereArgs: [billId]),
         'payments': await txn.query('payments', where: 'bill_id = ?', whereArgs: [billId]),
