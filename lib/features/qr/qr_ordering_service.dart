@@ -357,15 +357,15 @@ class QrOrderingService {
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${_escape(title)}</title><style>
-:root{color-scheme:light}body{font-family:system-ui,Arial,sans-serif;background:#f4f4f8;color:#20202a;margin:0;padding:16px}
-main{max-width:680px;margin:0 auto;background:white;padding:20px;border-radius:18px;box-shadow:0 5px 25px #0001}
-header{background:#28234f;color:white;padding:18px;border-radius:14px;margin-bottom:16px}
-header h1{margin:0 0 6px}header p{margin:0;color:#dedcff}
-.notice{background:#fff4dc;border:1px solid #e8c36d;border-radius:12px;padding:14px;margin:14px 0;line-height:1.5}
-h2{font-size:18px;margin-top:22px}.item{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #eee;padding:12px 0}
-.item small{display:block;color:#666;margin:4px 0}.item strong{display:block;margin-top:4px}
-input[type=number]{width:64px;padding:10px;border:1px solid #bbb;border-radius:8px;font-size:16px}
-button{width:100%;margin-top:20px;padding:15px;border:0;border-radius:10px;background:#5146b8;color:white;font-size:17px;font-weight:700}
+:root{color-scheme:light;--ink:#211d38;--brand:#5146b8;--soft:#f2f0ff}*{box-sizing:border-box}body{font-family:Inter,system-ui,-apple-system,Arial,sans-serif;background:linear-gradient(160deg,#f5f3ff 0%,#f7f8fc 46%,#eef3fb 100%);color:var(--ink);margin:0;padding:16px}
+main{max-width:720px;margin:0 auto;background:#fff;padding:clamp(16px,4vw,26px);border:1px solid #e9e7f2;border-radius:24px;box-shadow:0 16px 50px #28234f16}
+header{background:linear-gradient(130deg,#242044,#5146b8 70%,#776df0);color:white;padding:24px 20px;border-radius:19px;margin-bottom:18px;box-shadow:0 10px 25px #5146b833}
+header h1{margin:0 0 7px;font-size:clamp(23px,5vw,30px);letter-spacing:-.5px}header p{margin:0;color:#e5e2ff;font-size:14px}
+.notice{background:#fff8e8;border:1px solid #f0d99b;border-radius:15px;padding:14px 16px;margin:16px 0;line-height:1.65;color:#59451a;font-size:14px}
+h2{font-size:17px;margin:24px 0 8px;padding-bottom:8px;border-bottom:1px solid #eeeaf7;color:#3c356f;letter-spacing:.1px}.item{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid #efedf5;border-radius:14px;padding:13px 14px;margin:9px 0;transition:transform .16s,box-shadow .16s,border-color .16s}
+.item:focus-within,.item:hover{border-color:#c8c2f4;box-shadow:0 5px 16px #5146b814;transform:translateY(-1px)}.item small{display:block;color:#77738a;margin:5px 0;line-height:1.4}.item strong{display:block;margin-top:7px;color:#5146b8;font-size:15px}
+input[type=number]{width:68px;padding:11px 8px;border:1px solid #d9d5e8;border-radius:11px;font-size:17px;text-align:center;background:#fbfaff;color:#211d38}input:focus{outline:2px solid #b9b2f5;border-color:#5146b8}
+button{position:sticky;bottom:10px;width:100%;margin-top:22px;padding:16px;border:0;border-radius:14px;background:linear-gradient(120deg,#5146b8,#7469e9);color:white;font-size:17px;font-weight:800;letter-spacing:.1px;box-shadow:0 8px 22px #5146b83d;cursor:pointer}button:active{transform:scale(.99)}@media(max-width:420px){body{padding:9px}main{border-radius:18px;padding:13px}.item{padding:11px;gap:8px}}
 </style></head><body><main>$body</main></body></html>
 ''';
 
