@@ -7,8 +7,8 @@ class KotRepository {
 
   Future<List<Map<String, Object?>>> loadActiveTickets() async {
     final tickets = await database.raw.rawQuery('''
-      SELECT k.id, k.ticket_no, k.status, k.created_at,
-        o.order_no, o.order_type, t.name AS table_name,
+      SELECT k.id, k.ticket_no, k.status, k.created_at, k.sent_at,
+        o.order_no, o.order_type, o.opened_at AS order_opened_at, t.name AS table_name,
         d.name AS department_name
       FROM kot_tickets k
       JOIN orders o ON o.id = k.order_id
@@ -22,7 +22,7 @@ class KotRepository {
       final items = await database.raw.rawQuery('''
         SELECT ki.id, ki.qty_milli, ki.status, ki.notes,
           oi.item_name_snapshot, oi.variant_name_snapshot,
-          oi.notes AS item_notes
+          oi.prep_time_minutes, oi.added_at, oi.notes AS item_notes
         FROM kot_items ki
         JOIN order_items oi ON oi.id = ki.order_item_id
         WHERE ki.kot_ticket_id = ?
