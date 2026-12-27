@@ -2,6 +2,8 @@ import 'package:unified_esc_pos_printer/unified_esc_pos_printer.dart';
 
 import '../../core/database/pos_database.dart';
 import 'printer_repository.dart';
+import '../security/security_repository.dart';
+import '../security/session_store.dart';
 
 class PrinterAutoPrintService {
   PrinterAutoPrintService(this.database);
@@ -54,6 +56,7 @@ class PrinterAutoPrintService {
         await _printBill(billPrinter, bill, items,
           showBillTime: options['print_bill_show_times'] ?? true,
           showItemTimes: options['print_bill_show_item_times'] ?? true);
+        await _recordPrint(branchId, 'bill_printed', billId, {'billNo': bill['bill_no'], 'printer': billPrinter.name});
       } catch (error) {
         warnings.add('Bill printer ${billPrinter.name}: $error');
       }
@@ -114,11 +117,22 @@ class PrinterAutoPrintService {
         await _printKot(printer, bill, ticket, items,
           showTimes: options['print_kot_show_times'] ?? true,
           showPrepTime: options['print_kot_show_prep_time'] ?? true);
+        await _recordPrint(branchId, 'kot_printed', ticket['id'] as String, {'ticketNo': ticket['ticket_no'], 'orderNo': ticket['ticket_order_no'], 'printer': printer.name});
       } catch (error) {
         warnings.add('KOT printer ${printer.name}: $error');
       }
     }
     return warnings;
+  }
+
+  Future<void> _recordPrint(String branchId, String action, String entityId, Map<String,Object?> details) async {
+    final actorId = await PosSessionStore.userId();
+    await SecurityRepository(database).recordActivity(
+      branchId: branchId, actorId: actorId, action: action,
+      entityType: action.startsWith('bill') ? 'bill' : 'kot', entityId: entityId,
+      reason: action == 'bill_printed' ? 'Customer bill successfully printed' : 'Kitchen ticket successfully printed',
+      details: details,
+    );
   }
 
   Future<void> _printBill(
