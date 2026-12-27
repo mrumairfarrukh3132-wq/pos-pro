@@ -170,8 +170,19 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Run tests
         run: flutter test
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Build release APK (retry transient Maven rate limits)
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Release APK build failed after 3 attempts."
+              exit 1
+            fi
+            echo "Build attempt $attempt failed; retrying after a short delay."
+            sleep $((attempt * 30))
+          done
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
