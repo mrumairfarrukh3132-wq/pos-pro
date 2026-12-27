@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
+import '../security/security_repository.dart';
+import '../security/session_store.dart';
 import 'reports_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
 
@@ -91,6 +93,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     String cell(String value) => '"' + value.replaceAll('"', '""') + '"';
     final csv = rows.map((row) => row.map(cell).join(',')).join('\r\n');
     await Clipboard.setData(ClipboardData(text: csv));
+    final profile = await ref.read(restaurantProfileProvider.future);
+    final db = await ref.read(posDatabaseProvider.future);
+    await SecurityRepository(db).recordActivity(
+      branchId: profile.branchId, actorId: await PosSessionStore.userId(),
+      action: 'report_exported', entityType: 'report', entityId: 'daily_sales',
+      reason: 'Daily sales CSV report copied',
+      details: {'date': report.date.toIso8601String(), 'billCount': report.billCount},
+    );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('CSV report clipboard mein copy ho gayi.')),
