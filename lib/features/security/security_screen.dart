@@ -5,6 +5,7 @@ import '../settings/restaurant_profile_provider.dart';
 import 'security_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
 import '../../core/widgets/pos_motion.dart';
+import 'session_store.dart';
 
 class SecurityScreen extends ConsumerStatefulWidget {
  const SecurityScreen({super.key});
@@ -38,17 +39,17 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
     DropdownButtonFormField<String>(value:roleId,decoration:const InputDecoration(labelText:'Role'),
      items:roles.map((r)=>DropdownMenuItem(value:r['id'] as String,child:Text(r['name'] as String))).toList(),onChanged:(v)=>ss(()=>roleId=v)),
    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Create'))])));
-  if(ok==true&&roleId!=null)await run(()=>repo!.addUser(branchId!,name.text,password.text,roleId!));name.dispose();password.dispose();
+  if(ok==true&&roleId!=null)await run(() async => repo!.addUser(branchId!,name.text,password.text,roleId!,actorId:await PosSessionStore.userId()));name.dispose();password.dispose();
  }
  Future<void> resetPin(Map<String,Object?> user) async{
   final password=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
    title:Text('Reset password: '+(user['display_name'] as String)),content:TextField(controller:password,obscureText:true,keyboardType:TextInputType.visiblePassword,maxLength:64,decoration:const InputDecoration(labelText:'New password (8–64 characters)')),
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))]));
-  if(ok==true)await run(()=>repo!.resetPassword(branchId!,user['id'] as String,password.text));password.dispose();
+  if(ok==true)await run(() async => repo!.resetPassword(branchId!,user['id'] as String,password.text,actorId:await PosSessionStore.userId()));password.dispose();
  }
  Future<void> toggleStaff(Map<String,Object?> user) async {
   final active = (user['is_active'] as int) == 1;
-  if (!active) { await run(() => repo!.active(branchId!, user['id'] as String, true)); return; }
+  if (!active) { await run(() async => repo!.active(branchId!, user['id'] as String, true, actorId: await PosSessionStore.userId())); return; }
   final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
     title: const Text('Deactivate staff account?'),
     content: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -58,13 +59,13 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
     ]),
     actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel'))],
   ));
-  if (confirmed == true) await run(() => repo!.active(branchId!, user['id'] as String, false));
+  if (confirmed == true) await run(() async => repo!.active(branchId!, user['id'] as String, false, actorId: await PosSessionStore.userId()));
  }
  Future<void> addRole() async{
   final name=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
    title:const Text('Create role'),content:TextField(controller:name,decoration:const InputDecoration(labelText:'Role name')),
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Create'))]));
-  if(ok==true)await run(()=>repo!.createRole(name.text));name.dispose();
+  if(ok==true)await run(() async => repo!.createRole(name.text,branchId:branchId,actorId:await PosSessionStore.userId()));name.dispose();
  }
  Future<void> editRole(Map<String,Object?> role) async{
   final items=await repo!.rolePermissions(role['id'] as String);if(!mounted)return;
@@ -73,7 +74,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
     Text((role['name'] as String)+' permissions',style:Theme.of(ctx).textTheme.titleLarge),
     Flexible(child:ListView(shrinkWrap:true,children:items.map((p)=>ListTile(
      title:Text(p['description'] as String? ?? p['code'] as String),subtitle:Text(p['code'] as String),
-     trailing:ToggleSquash(value:(p['enabled'] as int)==1,onChanged:busy?null:(v)async{try{await repo!.setPermission(role['id'] as String,p['id'] as String,v);ss(()=>p['enabled']=v?1:0);}
+     trailing:ToggleSquash(value:(p['enabled'] as int)==1,onChanged:busy?null:(v)async{try{await repo!.setPermission(role['id'] as String,p['id'] as String,v,branchId:branchId,actorId:await PosSessionStore.userId());ss(()=>p['enabled']=v?1:0);}
       catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}})
     )).toList())),
     Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Done')))
