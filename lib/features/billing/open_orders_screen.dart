@@ -269,9 +269,21 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
                 itemBuilder: (context, index) {
                   if (index == 0) return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: Wrap(spacing: 8, children: [
-                      ChoiceChip(label: const Text('All pending tables'), selected: _filter == 'all', onSelected: (_) => setState(() => _filter = 'all')),
-                      ChoiceChip(label: const Text('Customer QR orders'), selected: _filter == 'qr', onSelected: (_) => setState(() => _filter = 'qr')),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      TextField(
+                        onChanged: (value) => setState(() => _search = value),
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search_rounded),
+                          hintText: 'Search table, bill number or order number',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, children: [
+                        ChoiceChip(label: const Text('All pending tables'), selected: _filter == 'all', onSelected: (_) => setState(() => _filter = 'all')),
+                        ChoiceChip(label: const Text('Customer QR orders'), selected: _filter == 'qr', onSelected: (_) => setState(() => _filter = 'qr')),
+                      ]),
                     ]),
                   );
                   final order = _visibleOrders[index - 1];
