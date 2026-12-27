@@ -160,7 +160,7 @@ class SecurityRepository {
       await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':enabled?'staff_activated':'staff_deactivated','entity_type':'user','entity_id':userId,'reason':'Staff status changed','created_at':now});
     });
   }
-  Future<void> resetPin(String branchId,String userId,String pin) async {
+  Future<void> resetPassword(String branchId,String userId,String pin) async {
     if(pin.length<8||pin.length>64)throw ArgumentError('Password kam az kam 8 aur zyada se zyada 64 characters ka hona chahiye.');
     final now=DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
@@ -187,7 +187,7 @@ class SecurityRepository {
     return rows.isEmpty ? null : rows.first;
   }
 
-  Future<void> changeActiveUserPin(
+  Future<void> changeActiveUserPassword(
     String branchId,
     String userId,
     String currentPin,
@@ -222,7 +222,7 @@ class SecurityRepository {
     });
   }
 
-  Future<void> changeOwnerPin(String branchId, String currentPin, String newPin) async {
+  Future<void> changeOwnerPassword(String branchId, String currentPin, String newPin) async {
     bool valid(String password) => password.length >= 8 && password.length <= 64;
     if (!valid(newPin)) throw ArgumentError('New password must contain 8 to 64 characters.');
     final owners = await database.raw.rawQuery("""
