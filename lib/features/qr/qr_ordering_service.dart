@@ -127,10 +127,10 @@ class QrOrderingService {
     }
   }
 
-  Future<void> _showMenu(HttpRequest request, Map<String, Object?> table) async {
+  Future<String> _warning(String branchId, String language, String fallback) async {\n    final rows = await database.raw.query('app_settings',\n      columns: ['setting_value'],\n      where: 'branch_id = ? AND setting_key = ?',\n      whereArgs: [branchId, 'qr_warning_$language'], limit: 1);\n    return rows.isEmpty ? fallback : rows.first['setting_value'] as String;\n  }\n\n  Future<void> _showMenu(HttpRequest request, Map<String, Object?> table) async {
     final branchId = table['branch_id'] as String;
     final rows = await database.raw.rawQuery("""
-      SELECT m.id, m.name, m.description, c.name AS category_name,
+      SELECT m.id, m.name, m.description, m.prep_time_minutes, c.name AS category_name,
         COALESCE(
           (SELECT p.price_minor FROM item_prices p
            WHERE p.item_id=m.id AND p.channel='dine_in'
@@ -147,7 +147,7 @@ class QrOrderingService {
     final items = rows.where((row) => (row['price_minor'] as int) > 0).toList();
     final body = StringBuffer()
       ..write('<header><h1>Restaurant Menu</h1><p>Table ${_escape(table['table_name'].toString())} • ${_escape(table['hall_name'].toString())}</p></header>')
-      ..write('<div class="notice"><b>اہم ہدایت / Important</b><p lang="ur" dir="rtl">آرڈر جمع کروانے سے پہلے اسے اچھی طرح چیک کر لیں۔ آرڈر جمع ہونے کے بعد آپ خود اسے منسوخ یا تبدیل نہیں کر سکیں گے۔ کسی درستگی کے لیے ریسٹورنٹ کے عملے سے رابطہ کریں۔</p><p>Please review your order carefully before submitting. Once placed, you cannot cancel or change it yourself. Contact restaurant staff if a correction is needed.</p></div>')
+      ..write('<div class="notice"><b>⚠️ اہم ہدایت / Important</b><p lang="ur" dir="rtl">${_escape(await _warning(branchId, 'ur', 'آرڈر جمع کروانے سے پہلے اسے اچھی طرح چیک کر لیں۔ آرڈر جمع ہونے کے بعد آپ خود اسے منسوخ یا تبدیل نہیں کر سکیں گے۔ کسی درستگی کے لیے ریسٹورنٹ کے عملے سے رابطہ کریں۔'))}</p><p>${_escape(await _warning(branchId, 'en', 'Please review your order carefully before submitting. Once placed, you cannot cancel or change it yourself. Contact restaurant staff if a correction is needed.'))}</p></div>')
       ..write("""<form method="POST" onsubmit='return confirm("کیا آپ اپنا آرڈر جمع کروانے کی تصدیق کرتے ہیں؟ جمع ہونے کے بعد آپ اسے منسوخ یا تبدیل نہیں کر سکیں گے۔"+String.fromCharCode(10)+"Do you confirm? This order cannot be cancelled or changed after submission.")'><input type="hidden" name="request_id" value="${_uuid.v4()}">""");
     var category = '';
     for (final item in items) {
@@ -222,12 +222,12 @@ class QrOrderingService {
       await txn.insert('orders', {
         'id': orderId, 'branch_id': branchId, 'order_no': number,
         'order_type': 'dine_in', 'table_id': tableId,
-        'status': 'open', 'opened_at': now, 'updated_at': now,
+        'status': 'open', 'source': 'qr', 'opened_at': now, 'updated_at': now,
       });
       final grouped = <String, List<({String id, int qty})>>{};
       for (final selection in selections) {
         final menuRows = await txn.rawQuery("""
-          SELECT m.id, m.name, m.kitchen_department_id,
+          SELECT m.id, m.name, m.kitchen_department_id, m.prep_time_minutes,
             COALESCE(
               (SELECT p.price_minor FROM item_prices p
                WHERE p.item_id=m.id AND p.channel='dine_in'
@@ -248,7 +248,7 @@ class QrOrderingService {
           'id': itemId, 'order_id': orderId, 'menu_item_id': item['id'],
           'item_name_snapshot': item['name'], 'qty_milli': selection.qty * 1000,
           'unit_price_minor': item['price_minor'], 'discount_minor': 0,
-          'tax_minor': 0, 'status': 'new', 'added_at': now,
+          'tax_minor': 0, 'status': 'new', 'prep_time_minutes': item['prep_time_minutes'] as int? ?? 15, 'added_at': now,
         });
         final requested = item['kitchen_department_id'] as String?;
         final department = requested != null && departments.contains(requested) ? requested : fallback;
