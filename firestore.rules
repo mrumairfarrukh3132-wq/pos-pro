@@ -24,7 +24,8 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.schemaVersion == 1;
       allow read: if signedIn() && (
-        resource.data.ownerUid == request.auth.uid
+        !exists(businessDoc(businessId))
+        || resource.data.ownerUid == request.auth.uid
         || exists(memberDoc(businessId, request.auth.uid))
       );
       allow update: if signedIn()
