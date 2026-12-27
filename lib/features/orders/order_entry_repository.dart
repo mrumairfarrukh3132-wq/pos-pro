@@ -73,6 +73,7 @@ class OrderEntryRepository {
         'branch_id': branchId,
         'order_no': orderNumber.first['next_no'],
         'order_type': 'dine_in',
+        'source': 'waiter',
         'table_id': tableId,
         'order_taker_id': takerRows.first['id'],
         'status': 'open',
@@ -97,6 +98,7 @@ class OrderEntryRepository {
           'discount_minor': 0,
           'tax_minor': 0,
           'status': 'new',
+          'prep_time_minutes': line.item.prepTimeMinutes,
           'added_at': now,
           'added_by': userId,
         });
