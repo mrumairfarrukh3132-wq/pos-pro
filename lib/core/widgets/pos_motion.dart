@@ -54,7 +54,11 @@ class _DragLiftState extends State<DragLift>{
  bool lifted=false;
  @override Widget build(BuildContext context)=>AnimatedScale(scale:lifted?1.035:1,duration:const Duration(milliseconds:140),child:AnimatedContainer(
   duration:const Duration(milliseconds:140),decoration:BoxDecoration(boxShadow:lifted?[BoxShadow(color:Colors.black.withValues(alpha:.16),blurRadius:18,offset:const Offset(0,8))]:[]),
-  child:GestureDetector(onPanStart:(_){setState(()=>lifted=true);widget.onDragStart?.call();},onPanEnd:(_){setState(()=>lifted=false);widget.onDragEnd?.call();},child:widget.child)));
+  child:Listener(
+    onPointerDown:(_){setState(()=>lifted=true);widget.onDragStart?.call();},
+    onPointerUp:(_){setState(()=>lifted=false);widget.onDragEnd?.call();},
+    onPointerCancel:(_){setState(()=>lifted=false);widget.onDragEnd?.call();},
+    child:widget.child)));
 }
 
 class AvatarFanOut extends StatelessWidget {
@@ -153,7 +157,16 @@ class VelocityTiltCard extends StatefulWidget {
 }
 class _VelocityTiltCardState extends State<VelocityTiltCard>{
  double x=0,y=0;
- @override Widget build(BuildContext context)=>GestureDetector(onPanUpdate:(d)=>setState((){x=(x+d.delta.dx*.002).clamp(-.08,.08).toDouble();y=(y+d.delta.dy*.002).clamp(-.08,.08).toDouble();}),onPanEnd:(_)=>setState((){x=0;y=0;}),child:AnimatedContainer(duration:const Duration(milliseconds:180),transform:Matrix4.identity()..setEntry(3,2,.001)..rotateX(y)..rotateY(x),child:widget.child));
+ @override Widget build(BuildContext context)=>LayoutBuilder(builder:(context,constraints)=>Listener(
+  onPointerMove:(event)=>setState(() {
+    final width=constraints.maxWidth.isFinite&&constraints.maxWidth>0?constraints.maxWidth:1;
+    final height=constraints.maxHeight.isFinite&&constraints.maxHeight>0?constraints.maxHeight:1;
+    x=((event.localPosition.dx/width)-.5).clamp(-.08,.08).toDouble();
+    y=((event.localPosition.dy/height)-.5).clamp(-.08,.08).toDouble();
+  }),
+  onPointerUp:(_)=>setState(()=>{x=0,y=0}),
+  onPointerCancel:(_)=>setState(()=>{x=0,y=0}),
+  child:AnimatedContainer(duration:const Duration(milliseconds:180),transform:Matrix4.identity()..setEntry(3,2,.001)..rotateX(y)..rotateY(x),child:widget.child)));
 }
 
 class LiquidHeart extends StatefulWidget {
