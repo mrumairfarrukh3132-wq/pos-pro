@@ -267,11 +267,11 @@ class _DashboardInsightCarouselState extends State<_DashboardInsightCarousel> {
   @override
   void dispose() { _controller.dispose(); super.dispose(); }
   @override
-  Widget build(BuildContext context) => SizedBox(height: 190, child: CarouselDepth(
+  Widget build(BuildContext context) => SizedBox(height: 220, child: CarouselDepth(
     controller: _controller,
     children: [
       _HourlySalesCard(data: widget.data),
-      Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(
+      Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text('Business snapshot', style: Theme.of(context).textTheme.titleMedium),
@@ -286,8 +286,8 @@ class _DashboardInsightCarouselState extends State<_DashboardInsightCarousel> {
               const Text('Orders today'),
             ])),
           ]),
-          const SizedBox(height: 12),
-          const Text('Swipe to view hourly sales and business snapshot.'),
+          const SizedBox(height: 6),
+          const Text('Swipe for hourly sales.'),
         ],
       ))),
     ],
