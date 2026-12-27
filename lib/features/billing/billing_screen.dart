@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
 import 'billing_repository.dart';
+import '../orders/order_entry_repository.dart';
+import '../security/session_store.dart';
 import 'billing_calculation.dart';
 import '../printers/printer_auto_print_service.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class _PaymentDraft {
   _PaymentDraft(int amountMinor)
@@ -33,8 +37,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   String? _tableId;
   bool _loading = true;
   bool _saving = false;
+  String? _lastShareText;
   String? _branchId;
   String? _activeShiftId;
+  String? _userId;
   List<Map<String,Object?>> _customers=[];
   String? _customerId;
   final _money = NumberFormat('#,##0.00');
@@ -69,19 +75,24 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final tables = await _billingRepo!.availableTables(menu.branchId);
     final customers = await database.raw.query('customers', where:'branch_id = ?', whereArgs:[menu.branchId], orderBy:'name COLLATE NOCASE');
     final drawerRows = await database.raw.query('cash_drawers', where: 'branch_id = ? AND is_active = 1', whereArgs: [menu.branchId], limit: 1);
+    final userId = await PosSessionStore.userId();
     String? activeShiftId;
-    if (drawerRows.isNotEmpty) {
-      final shifts = await database.raw.query('shifts', where: "drawer_id = ? AND status = 'open'", whereArgs: [drawerRows.first['id']], limit: 1);
+    if (drawerRows.isNotEmpty && userId != null) {
+      final shifts = await database.raw.query('shifts',
+        where: "drawer_id = ? AND cashier_id = ? AND status = 'open'",
+        whereArgs: [drawerRows.first['id'], userId], limit: 1);
       if (shifts.isNotEmpty) activeShiftId = shifts.first['id']! as String;
     }
     if (!mounted) return;
-    setState(() { _menu = menu; _tables = tables; _branchId = menu.branchId; _activeShiftId = activeShiftId; _customers = customers; _loading = false; });
+    setState(() { _menu = menu; _tables = tables; _branchId = menu.branchId; _activeShiftId = activeShiftId; _userId = userId; _customers = customers; _loading = false; });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('New sale')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('New order')),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Database error: $e')),
@@ -118,7 +129,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: DropdownButtonFormField<String>(
                   value: _tableId,
-                  decoration: const InputDecoration(labelText: 'Select free table'),
+                  decoration: const InputDecoration(labelText: 'Select table'),
                   items: _tables.map((t) => DropdownMenuItem(
                     value: t['id']! as String,
                     child: Text('${t['hall_name']} • ${t['name']} • ${t['capacity']} seats'),
@@ -157,23 +168,173 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     return Card(
       child: ListTile(
         title: Text(item.name),
-        subtitle: Text(_format(price) + (item.variants.isNotEmpty ? ' • ${item.variants.length} sizes' : '')),
+        subtitle: Text(_format(price) +
+            (item.variants.isNotEmpty ? ' • ${item.variants.length} sizes' : '') +
+            (item.addons.isNotEmpty ? ' • ${item.addons.length} add-ons' : '')),
         trailing: IconButton(
           icon: const Icon(Icons.add_circle, color: Color(0xFF6C63FF)),
-          onPressed: price <= 0 ? null : () => setState(() {
-            CartLine? existing;
-            for (final line in _cart) {
-              if (line.item.id == item.id) { existing = line; break; }
-            }
-            if (existing == null) {
-              _cart.add(CartLine(item: item, unitPriceMinor: price));
-            } else {
-              existing.quantity++;
-            }
-          }),
+          onPressed: () => _addItem(item),
         ),
+        onTap: () => _addItem(item),
       ),
     );
+  }
+
+  Future<void> _addItem(MenuItem item) async {
+    final defaultPrice = item.channelPrices[_channel] ?? item.displayPrice;
+    String? selectedVariantId = item.variants.isEmpty ? null : item.variants.first.id;
+    final selectedAddonIds = <String>{};
+    final selection = await showDialog<({String? variantId, List<String> addonIds})>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final variantMatches = item.variants.where((v) => v.id == selectedVariantId).toList();
+          final variant = variantMatches.isEmpty ? null : variantMatches.first;
+          final basePrice = variant?.priceMinor ?? defaultPrice;
+          final addonTotal = item.addons
+              .where((a) => selectedAddonIds.contains(a.name))
+              .fold<int>(0, (sum, a) => sum + a.priceDeltaMinor);
+          return AlertDialog(
+            title: Text(item.name),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (item.variants.isNotEmpty) ...[
+                      Text('Choose size', style: Theme.of(context).textTheme.titleSmall),
+                      ...item.variants.map((v) => RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        value: v.id,
+                        groupValue: selectedVariantId,
+                        title: Text(v.name),
+                        subtitle: Text(_format(v.priceMinor)),
+                        onChanged: (value) => setDialogState(() => selectedVariantId = value),
+                      )),
+                    ],
+                    if (item.addons.isNotEmpty) ...[
+                      const Divider(),
+                      Text('Add-ons', style: Theme.of(context).textTheme.titleSmall),
+                      ...item.addons.map((addon) => CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: selectedAddonIds.contains(addon.name),
+                        title: Text(addon.name),
+                        subtitle: Text('+ ${_format(addon.priceDeltaMinor)}'),
+                        onChanged: (checked) => setDialogState(() {
+                          if (checked == true) {
+                            selectedAddonIds.add(addon.name);
+                          } else {
+                            selectedAddonIds.remove(addon.name);
+                          }
+                        }),
+                      )),
+                    ],
+                    const Divider(),
+                    Text('Unit price: ${_format(basePrice + addonTotal)}',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel')),
+              FilledButton(onPressed: basePrice + addonTotal <= 0 ? null : () =>
+                Navigator.pop(dialogContext, (
+                  variantId: selectedVariantId,
+                  addonIds: selectedAddonIds.toList(),
+                )),
+                child: const Text('Add to cart')),
+            ],
+          );
+        },
+      ),
+    );
+    if (selection == null || !mounted) return;
+    final variantMatches = item.variants.where((v) => v.id == selection.variantId).toList();
+    final variant = variantMatches.isEmpty ? null : variantMatches.first;
+    final unitPrice = variant?.priceMinor ?? defaultPrice;
+    final addons = item.addons.where((a) => selection.addonIds.contains(a.name)).toList();
+    final existingIndex = _cart.indexWhere((line) =>
+      line.item.id == item.id &&
+      line.variant?.id == variant?.id &&
+      line.selectedAddons.map((a) => a.name).toSet().containsAll(addons.map((a) => a.name)) &&
+      addons.map((a) => a.name).toSet().containsAll(line.selectedAddons.map((a) => a.name)));
+    setState(() {
+      if (existingIndex >= 0) {
+        _cart[existingIndex].quantity++;
+      } else {
+        _cart.add(CartLine(
+          item: item,
+          unitPriceMinor: unitPrice,
+          variant: variant,
+          selectedAddons: addons,
+        ));
+      }
+    });
+  }
+
+  String _orderShareText({int? orderNo}) {
+    final table = _tables.where((t) => t['id'] == _tableId).toList();
+    final tableLabel = table.isEmpty ? 'No table' : '${table.first['hall_name']} • ${table.first['name']}';
+    final lines = _cart.map((line) =>
+      '${line.quantity} × ${line.item.name}${line.variant == null ? '' : ' • ${line.variant!.name}'} = ${_format(line.lineTotalMinor)}').join('\n');
+    return [
+      'POS PRO — ORDER',
+      if (orderNo != null) 'Order #$orderNo',
+      'Type: ${_orderType.replaceAll('_', ' ')}',
+      if (_orderType == 'dine_in') 'Table: $tableLabel',
+      if (_customerId != null) 'Customer: ${_customers.firstWhere((c) => c['id'] == _customerId, orElse: () => {'name': 'Customer'})['name']}',
+      '',
+      lines,
+      '',
+      'Total: ${_format(_total)}',
+      'Status: Sent to kitchen / payment pending',
+    ].join('\n');
+  }
+
+  Future<void> _shareOrder([String? text]) async {
+    final message = text ?? _lastShareText ?? _orderShareText();
+    if (message.trim().isEmpty) return;
+    await Share.share(message, subject: 'POS PRO order');
+  }
+
+  Future<void> _sendToKitchen() async {
+    if (_cart.isEmpty || _branchId == null || _userId == null) return;
+    if (_orderType == 'dine_in' && _tableId == null) {
+      _message('Dine-in ke liye pehle table select karein.');
+      return;
+    }
+    final shareDraft = _orderShareText();
+    setState(() => _saving = true);
+    try {
+      final db = await ref.read(posDatabaseProvider.future);
+      final orderNo = await OrderEntryRepository(db).sendToKitchen(
+        branchId: _branchId!,
+        userId: _userId!,
+        tableId: _tableId,
+        cart: _cart,
+        orderType: _orderType,
+        customerId: _customerId,
+        source: 'pos',
+      );
+      if (!mounted) return;
+      final shareText = shareDraft.replaceFirst('POS PRO — ORDER', 'POS PRO — ORDER #$orderNo');
+      setState(() {
+        _saving = false;
+        _cart.clear();
+        _tableId = null;
+        _lastShareText = shareText;
+      });
+      _message('Order #$orderNo kitchen ko send ho gaya. Payment Pending Orders mein cashier receive karega.');
+      final tables = await _billingRepo!.availableTables(_branchId!);
+      if (mounted) setState(() => _tables = tables);
+    } catch (error) {
+      if (mounted) setState(() => _saving = false);
+      _message('Order kitchen ko send nahi hua: $error');
+    }
   }
 
   Widget _cartPanel() => Container(
@@ -184,66 +345,49 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     ),
     child: Column(mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        Expanded(child: Text('Cart (${_cart.fold<int>(0, (s, l) => s + l.quantity)} items)',
+        Expanded(child: Text('Order cart (${_cart.fold<int>(0, (s, l) => s + l.quantity)} items)',
           style: Theme.of(context).textTheme.titleMedium)),
-        Text(_format(_displayTotals.totalMinor), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        Text(_format(_total), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
       ]),
       if (_cart.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(children: [
-            Row(children: [
-              const Text('Discount'),
-              const SizedBox(width: 8),
-              DropdownButton<String>(value: _discountType, items: const [
-                DropdownMenuItem(value: 'percent', child: Text('%')),
-                DropdownMenuItem(value: 'fixed', child: Text('Fixed Rs')),
-              ], onChanged: (value) => setState(() => _discountType = value ?? 'percent')),
-              Expanded(child: TextField(controller: _discountController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(isDense: true, hintText: '0'), onChanged: (_) => setState(() {}))),
-            ]),
-            Row(children: [
-              const Expanded(child: Text('Tax %')),
-              SizedBox(width: 72, child: TextField(controller: _taxController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(isDense: true, hintText: '0'), onChanged: (_) => setState(() {}))),
-              const SizedBox(width: 8),
-              const Expanded(child: Text('Service %')),
-              SizedBox(width: 72, child: TextField(controller: _serviceController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(isDense: true, hintText: '0'), onChanged: (_) => setState(() {}))),
-            ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Subtotal ${_format(_total)}'),
-              Text('Discount -${_format(_displayTotals.discountMinor)}'),
-            ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text('Tax ${_format(_displayTotals.taxMinor)}'),
-              Text('Service ${_format(_displayTotals.serviceChargeMinor)}'),
-            ]),
-          ]),
-        ),
-      if (_cart.isNotEmpty && !_adjustmentValid)
-        const Align(alignment: Alignment.centerLeft, child: Text('Discount subtotal se zyada ya rate invalid hai.', style: TextStyle(color: Colors.red))),
-      if (_cart.isNotEmpty)
-        SizedBox(height: 108, child: ListView.builder(
+        SizedBox(height: 100, child: ListView.builder(
           itemCount: _cart.length,
           itemBuilder: (context, index) {
             final line = _cart[index];
             return Row(children: [
-              Expanded(child: Text(line.item.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-              IconButton(onPressed: () => setState(() {
-                if (line.quantity > 1) {
-                  line.quantity--;
-                } else {
-                  _cart.removeAt(index);
-                }
+              Expanded(child: Text('${line.item.name}${line.variant == null ? '' : ' • ${line.variant!.name}'}',
+                maxLines: 1, overflow: TextOverflow.ellipsis)),
+              IconButton(onPressed: _saving ? null : () => setState(() {
+                if (line.quantity > 1) { line.quantity--; } else { _cart.removeAt(index); }
               }), icon: const Icon(Icons.remove_circle_outline)),
               Text('${line.quantity}'),
-              IconButton(onPressed: () => setState(() => line.quantity++), icon: const Icon(Icons.add_circle_outline)),
+              IconButton(onPressed: _saving ? null : () => setState(() => line.quantity++),
+                icon: const Icon(Icons.add_circle_outline)),
             ]);
           },
         )),
-      SizedBox(width: double.infinity, child: FilledButton.icon(
-        onPressed: _saving || (_cart.isNotEmpty && !_adjustmentValid) ? null : _activeShiftId == null ? () => context.go('/shifts') : _cart.isEmpty ? null : _checkout,
-        icon: Icon(_activeShiftId == null ? Icons.lock_open : Icons.payment),
-        label: Text(_saving ? 'Saving...' : _activeShiftId == null ? 'Open shift before checkout' : 'Checkout • ${_format(_totals.totalMinor)}'),
-      )),
+      if (_cart.isNotEmpty)
+        Row(children: [
+          OutlinedButton.icon(
+            onPressed: _saving ? null : () => _shareOrder(_orderShareText()),
+            icon: const Icon(Icons.share_outlined),
+            label: const Text('Share'),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: FilledButton.icon(
+            onPressed: _saving ? null : _sendToKitchen,
+            icon: _saving
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.soup_kitchen_outlined),
+            label: Text(_saving ? 'Sending KOT...' : 'Send KOT to kitchen'),
+          )),
+        ]),
+      if (_cart.isEmpty && _lastShareText != null)
+        SizedBox(width: double.infinity, child: OutlinedButton.icon(
+          onPressed: () => _shareOrder(),
+          icon: const Icon(Icons.share_outlined),
+          label: const Text('Share last sent order'),
+        )),
     ]),
   );
 
@@ -343,6 +487,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         taxMinor: totals.taxMinor,
         serviceChargeMinor: totals.serviceChargeMinor,
         shiftId: _activeShiftId,
+        cashierUserId: _userId,
         customerId: _customerId,
       );
       if (!mounted) return;

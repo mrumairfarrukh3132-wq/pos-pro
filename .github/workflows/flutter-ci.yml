@@ -42,6 +42,30 @@ jobs:
           PY
       - name: Resolve packages
         run: flutter pub get
+      - name: Generate POS PRO launcher icons
+        run: dart run flutter_launcher_icons
+      - name: Align app and Android plugins to compile SDK 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          app_gradle = Path('android/app/build.gradle.kts')
+          if app_gradle.exists():
+              source = app_gradle.read_text()
+              source = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', source)
+              source = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', source)
+              app_gradle.write_text(source)
+          cache = Path(os.environ.get('PUB_CACHE', str(Path.home() / '.pub-cache'))) / 'hosted/pub.dev'
+          for gradle_file in cache.glob('*/android/build.gradle*'):
+              source = gradle_file.read_text()
+              updated = re.sub(r'(?m)^(\s*compileSdk\s*=\s*)\d+', r'\g<1>36', source)
+              updated = re.sub(r'(?m)^(\s*compileSdk\s+)\d+', r'\g<1>36', updated)
+              updated = re.sub(r'(?m)^(\s*compileSdkVersion\s+)\d+', r'\g<1>36', updated)
+              if updated != source:
+                  gradle_file.write_text(updated)
+                  print(f'Raised compileSdk to 36: {gradle_file}')
+          PY
       - name: Raise Android compile SDK for printer networking dependency
         run: |
           python3 - <<'PY'

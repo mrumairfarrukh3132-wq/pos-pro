@@ -103,13 +103,20 @@ class KitchenDepartmentRepository {
         'id': _uuid.v4(), 'branch_id': branch, 'name': clean,
       });
     } else {
+      final existing = await database.raw.query('kitchen_departments',
+        columns: ['name'], where: 'id = ? AND branch_id = ?', whereArgs: [id, branch], limit: 1);
+      if (existing.isEmpty) throw StateError('KOT station was not found.');
+      final oldName = existing.first['name']! as String;
       final changed = await database.raw.update(
         'kitchen_departments',
         {'name': clean},
         where: 'id = ? AND branch_id = ?',
         whereArgs: [id, branch],
       );
-      if (changed != 1) throw StateError('Department was not found.');
+      if (changed != 1) throw StateError('KOT station was not found.');
+      await database.raw.update('categories', {'name': clean},
+        where: 'branch_id = ? AND name = ? COLLATE NOCASE',
+        whereArgs: [branch, oldName]);
     }
   }
 }

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import 'kot_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
+import '../security/session_store.dart';
 
 class KotScreen extends ConsumerStatefulWidget {
   const KotScreen({super.key});
@@ -37,7 +40,9 @@ class _KotScreenState extends ConsumerState<KotScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Kitchen Orders (KOT)')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Kitchen Orders (KOT)'),actions:[IconButton(tooltip:'My PIN',onPressed:()=>GoRouter.of(context).push('/account'),icon:const Icon(Icons.person_outline_rounded)),IconButton(tooltip:'Logout',onPressed:() async {await PosSessionStore.signOut();if(context.mounted)GoRouter.of(context).go('/login');},icon:const Icon(Icons.logout_rounded))]),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Database error: $error')),
@@ -108,6 +113,7 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                             Text(
                               '${ticket['department_name'] ?? 'Kitchen'} • $orderType${tableName == null ? '' : ' • Table $tableName'}',
                             ),
+                            Text('Order placed: ${ticket['order_opened_at']} • KOT sent: ${ticket['sent_at'] ?? createdAt}'),
                             Text(
                               'Waiting: ${_age(createdAt)}',
                               style: TextStyle(
@@ -140,6 +146,8 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                                             Text(variant),
                                           if (notes != null && notes.isNotEmpty)
                                             Text('Note: $notes'),
+                                          Text('Required: ${item['prep_time_minutes'] ?? 15} min • Added: ${item['added_at'] ?? createdAt}',
+                                            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.primary)),
                                         ],
                                       ),
                                     ),
@@ -149,10 +157,6 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                             }),
                             const SizedBox(height: 8),
                             Row(children: [
-                              TextButton(
-                                onPressed: () => _changeStatus(id, 'cancelled'),
-                                child: const Text('Cancel KOT'),
-                              ),
                               const Spacer(),
                               FilledButton(
                                 onPressed: () => _changeStatus(id, nextStatus),

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'shift_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
+import '../security/session_store.dart';
 
 class ShiftsScreen extends ConsumerStatefulWidget {
   const ShiftsScreen({super.key});
@@ -73,6 +76,25 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
       branchId: profile.branchId, cashierName: _cashier.text,
       cashierPin: _pin.text, confirmPin: _confirmPin.text,
       openingCashMinor: _minor(_opening.text));
+    final db = await ref.read(posDatabaseProvider.future);
+    final users = await db.raw.rawQuery("""
+      SELECT u.id, GROUP_CONCAT(r.name, ', ') AS roles
+      FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id
+      LEFT JOIN roles r ON r.id=ur.role_id
+      WHERE u.branch_id=? AND u.display_name=? AND u.is_active=1
+      GROUP BY u.id LIMIT 1
+    """, [profile.branchId, _cashier.text.trim()]);
+    if (users.isNotEmpty) {
+      final user = users.first;
+      final roles = user['roles'] as String? ?? '';
+      await PosSessionStore.signIn(user['id'] as String, roles: roles);
+      if (mounted) {
+        final role = roles.toLowerCase();
+        context.go(role.contains('kitchen') ? '/kot'
+          : role.contains('order taker') || role.contains('waiter') ? '/order-entry'
+          : '/dashboard');
+      }
+    }
   }
 
   Future<void> _movement(String type, String title) async {
@@ -219,7 +241,9 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final profile = ref.watch(restaurantProfileProvider);
     final db = ref.watch(posDatabaseProvider);
     return Scaffold(
-      appBar: AppBar(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),
         title: const Text('Cash drawer & shifts'),
         actions: [
           IconButton(

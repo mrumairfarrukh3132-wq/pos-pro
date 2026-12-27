@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
 import 'kitchen_department_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class KitchenDepartmentsScreen extends ConsumerStatefulWidget {
   const KitchenDepartmentsScreen({super.key});
@@ -24,12 +25,9 @@ class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScr
   Widget build(BuildContext context) {
     final database = ref.watch(posDatabaseProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Kitchen departments')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(),
-        icon: const Icon(Icons.add),
-        label: const Text('Add department'),
-      ),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Category-linked KOT stations')),
       body: database.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Database error: $error')),
@@ -48,7 +46,7 @@ class _KitchenDepartmentsScreenState extends ConsumerState<KitchenDepartmentsScr
               }
               final departments = snapshot.data!;
               if (departments.isEmpty) {
-                return const Center(child: Text('No kitchen departments yet. Add BBQ, Drinks, Chinese, etc.'));
+                return const Center(child: Text('No KOT stations yet. Add a category in Menu Management; its matching KOT station will be created automatically.'));
               }
               return ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),

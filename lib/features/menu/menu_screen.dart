@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
 import 'menu_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class MenuScreen extends ConsumerStatefulWidget {
   const MenuScreen({super.key});
@@ -23,7 +24,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   Widget build(BuildContext context) {
     final dbAsync = ref.watch(posDatabaseProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Menu management')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Menu management')),
       body: dbAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Database error: $e')),
@@ -131,11 +134,13 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
       item.addons.map((a) => '${a.name}=${(a.priceDeltaMinor / 100).toStringAsFixed(2)}').join('\n'));
     var categoryId = item?.categoryId ?? (data.categories.where((c) => c.active).isEmpty
       ? '' : data.categories.firstWhere((c) => c.active).id);
-    var kitchenDepartmentId = item?.kitchenDepartmentId ??
-      (data.departments.isEmpty ? null : data.departments.first.id);
     var available = item?.available ?? true;
+    final prepTime = TextEditingController(text: (item?.prepTimeMinutes ?? 15).toString());
     final result = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(
+      builder: (context, setDialogState) {
+        final selectedCategory = data.categories.where((c) => c.id == categoryId).toList();
+        final linkedStationName = selectedCategory.isEmpty ? 'Main Kitchen' : selectedCategory.first.name;
+        return AlertDialog(
         title: Text(item == null ? 'Add menu item' : 'Edit menu item'),
         content: SizedBox(width: 460, child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min, children: [
@@ -150,20 +155,13 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               onChanged: (v) => setDialogState(() => categoryId = v ?? ''),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: kitchenDepartmentId,
-              decoration: const InputDecoration(labelText: 'Kitchen department / KOT station'),
-              items: data.departments.map((d) =>
-                DropdownMenuItem(value: d.id, child: Text(d.name))).toList(),
-              onChanged: (value) => setDialogState(() => kitchenDepartmentId = value),
-            ),
-            if (data.departments.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Align(alignment: Alignment.centerLeft,
-                  child: Text('No kitchen departments yet. Add them from Dashboard → Kitchen departments.',
-                    style: TextStyle(fontSize: 12))),
+            InputDecorator(
+              decoration: const InputDecoration(
+                labelText: 'Automatic KOT station',
+                prefixIcon: Icon(Icons.soup_kitchen_outlined),
               ),
+              child: Text('$linkedStationName • automatically selected from category'),
+            ),
             const SizedBox(height: 12),
             Align(alignment: Alignment.centerLeft, child: Text('Sales channel prices',
               style: Theme.of(context).textTheme.titleSmall)),
@@ -190,6 +188,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               decoration: const InputDecoration(hintText: 'Extra cheese=100\nExtra sauce=50',
                 helperText: 'One per line: Add-on name=extra price (Rs)')),
             const SizedBox(height: 10),
+            TextField(controller: prepTime, keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Preparation time (minutes)', helperText: 'Kitchen KOT par required time show hoga.')),
+            const SizedBox(height: 8),
             TextField(controller: description, maxLines: 2,
               decoration: const InputDecoration(labelText: 'Description (optional)')),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Available for sale'),
@@ -200,7 +201,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save')),
         ],
-      ),
+      );
+      },
     ));
     if (result == true) {
       try {
@@ -211,9 +213,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         final variants = _parseLines(variantsController.text);
         final addons = _parseLines(addonsController.text);
         await _repository!.saveItem(id: item?.id, branchId: data.branchId, name: name.text,
-          categoryId: categoryId, kitchenDepartmentId: kitchenDepartmentId,
+          categoryId: categoryId, kitchenDepartmentId: null,
           channelPrices: prices, description: description.text,
-          available: available,
+          available: available, prepTimeMinutes: int.parse(prepTime.text.trim()),
           variants: variants.map((v) => (name: v.$1, priceMinor: v.$2)).toList(),
           addons: addons.map((v) => (name: v.$1, priceDeltaMinor: v.$2)).toList());
         _reload();
@@ -221,7 +223,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     }
     name.dispose(); description.dispose();
     for (final controller in channelControllers.values) { controller.dispose(); }
-    variantsController.dispose(); addonsController.dispose();
+    variantsController.dispose(); addonsController.dispose(); prepTime.dispose();
   }
 
   int _toMinor(String value) {

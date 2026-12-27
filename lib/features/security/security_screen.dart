@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'security_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class SecurityScreen extends ConsumerStatefulWidget {
  const SecurityScreen({super.key});
@@ -65,7 +66,9 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
   await refresh();
  }
  @override Widget build(BuildContext context)=>Scaffold(
-  appBar:AppBar(title:const Text('Users, roles & security'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))],
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+  appBar: AppBar(leading: const PosMenuButton(),title:const Text('Users, roles & security'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))],
    bottom:TabBar(controller:tabs,tabs:const[Tab(text:'Staff'),Tab(text:'Roles'),Tab(text:'Audit')])),
   floatingActionButton:!ready?null:tabs.index==0?FloatingActionButton.extended(onPressed:busy?null:addStaff,icon:const Icon(Icons.person_add),label:const Text('Add staff')):
    tabs.index==1?FloatingActionButton.extended(onPressed:busy?null:addRole,icon:const Icon(Icons.add),label:const Text('Add role')):null,

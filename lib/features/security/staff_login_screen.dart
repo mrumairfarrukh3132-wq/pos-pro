@@ -20,6 +20,7 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  bool _hasDemoAccounts = false;
 
   @override
   void initState() {
@@ -42,9 +43,16 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
         'SELECT id, display_name FROM users WHERE branch_id = ? AND is_active = 1 ORDER BY display_name COLLATE NOCASE',
         [profile.branchId],
       );
+      final demoRows = await db.raw.query(
+        'app_settings',
+        where: 'branch_id = ? AND setting_key = ?',
+        whereArgs: [profile.branchId, 'demo_data_seeded_v1'],
+        limit: 1,
+      );
       if (!mounted) return;
       setState(() {
         _users = users;
+        _hasDemoAccounts = demoRows.isNotEmpty && demoRows.first['setting_value'] == 'seeded_demo_records';
         _selectedUserId = users.isEmpty ? null : users.first['id'] as String;
         _loading = false;
       });
@@ -101,10 +109,18 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                     const Text('Staff login • Select your own account',
                       textAlign: TextAlign.center),
                     const SizedBox(height: 26),
-                    if (_users.isEmpty)
+                    if (_users.isEmpty) ...[
                       const Text('Abhi staff account nahi bana. Pehle owner account setup karein.',
-                        textAlign: TextAlign.center)
-                    else ...[
+                        textAlign: TextAlign.center),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: () => context.go('/shifts'),
+                        icon: const Icon(Icons.store_mall_directory_outlined),
+                        label: const Text('First-time Owner setup'),
+                      ),
+                    ] else ...[
+                      if (_hasDemoAccounts)
+                        const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('DEMO test PINs: Owner 0000 • Waiter Ali 1111 • Waiter Sara 1112 • Waiter Bilal 1113 • Kitchen 2222 • Cashier 3333. Real use se pehle in PINs ko change karein.'))),
                       DropdownButtonFormField<String>(
                         value: _selectedUserId,
                         decoration: const InputDecoration(labelText: 'Staff account', border: OutlineInputBorder()),

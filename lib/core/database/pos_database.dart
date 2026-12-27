@@ -1,14 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'database_migrations.dart';
 
 class PosDatabase {
   PosDatabase._(this._db);
 
+  @visibleForTesting
+  PosDatabase.forTesting(Database database) : this._(database);
+
   final Database _db;
   Database get raw => _db;
+  String get path => _db.path;
+  bool _closed = false;
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 6;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
@@ -33,20 +40,7 @@ class PosDatabase {
         await batch.commit(noResult: true);
       },
       onUpgrade: (database, oldVersion, newVersion) async {
-        // Future schema changes must be added as ordered, forward-only migrations.
-        if (oldVersion < 2 && newVersion >= 2) {
-          await database.execute(
-            'ALTER TABLE menu_items ADD COLUMN kitchen_department_id TEXT REFERENCES kitchen_departments(id) ON DELETE SET NULL',
-          );
-        }
-        if (oldVersion < 3 && newVersion >= 3) {
-          await database.execute(_printerProfilesTable);
-        }
-        if (oldVersion < 4 && newVersion >= 4) {
-          await database.execute(
-            'ALTER TABLE kitchen_departments ADD COLUMN printer_profile_id TEXT',
-          );
-        }
+        await DatabaseMigrations.upgrade(database, oldVersion, newVersion);
       },
     );
     return PosDatabase._(db);
@@ -57,6 +51,8 @@ class PosDatabase {
   }
 
   Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
     await _db.close();
     _instance = null;
   }
@@ -122,7 +118,7 @@ class PosDatabase {
     '''CREATE TABLE menu_items (
       id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
       category_id TEXT REFERENCES categories(id) ON DELETE RESTRICT,\n      kitchen_department_id TEXT REFERENCES kitchen_departments(id) ON DELETE SET NULL, name TEXT NOT NULL,
-      description TEXT, image_path TEXT, is_available INTEGER NOT NULL DEFAULT 1
+      description TEXT, image_path TEXT, is_available INTEGER NOT NULL DEFAULT 1, prep_time_minutes INTEGER NOT NULL DEFAULT 15
     )''',
     '''CREATE TABLE item_variants (
       id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
@@ -173,7 +169,7 @@ class PosDatabase {
       order_no INTEGER NOT NULL, order_type TEXT NOT NULL, table_id TEXT REFERENCES dining_tables(id) ON DELETE RESTRICT,
       customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT,
       order_taker_id TEXT REFERENCES order_takers(id) ON DELETE RESTRICT,
-      status TEXT NOT NULL DEFAULT 'open', opened_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open', source TEXT NOT NULL DEFAULT 'pos', opened_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       UNIQUE(branch_id, order_no)
     )''',
     '''CREATE TABLE order_items (
@@ -184,7 +180,7 @@ class PosDatabase {
       unit_price_minor INTEGER NOT NULL CHECK(unit_price_minor >= 0),
       discount_minor INTEGER NOT NULL DEFAULT 0 CHECK(discount_minor >= 0),
       tax_minor INTEGER NOT NULL DEFAULT 0 CHECK(tax_minor >= 0),
-      notes TEXT, status TEXT NOT NULL DEFAULT 'new',
+      notes TEXT, status TEXT NOT NULL DEFAULT 'new', prep_time_minutes INTEGER NOT NULL DEFAULT 15,
       added_at TEXT NOT NULL, added_by TEXT REFERENCES users(id) ON DELETE RESTRICT
     )''',
     '''CREATE TABLE order_item_modifiers (
@@ -227,6 +223,11 @@ class PosDatabase {
       order_item_id TEXT REFERENCES order_items(id) ON DELETE RESTRICT,
       item_name_snapshot TEXT NOT NULL, qty_milli INTEGER NOT NULL,
       unit_price_minor INTEGER NOT NULL, line_total_minor INTEGER NOT NULL
+    )''',
+    '''CREATE TABLE bill_orders (
+      id TEXT PRIMARY KEY, bill_id TEXT NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+      UNIQUE(bill_id, order_id), UNIQUE(order_id)
     )''',
     '''CREATE TABLE payments (
       id TEXT PRIMARY KEY, bill_id TEXT NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
@@ -315,7 +316,8 @@ class PosDatabase {
     )''',
     '''CREATE TABLE sync_inbox (
       id TEXT PRIMARY KEY, event_uuid TEXT NOT NULL UNIQUE, source_device_id TEXT NOT NULL,
-      received_at TEXT NOT NULL, result TEXT NOT NULL
+      received_at TEXT NOT NULL, result TEXT NOT NULL,
+      payload_json TEXT, aggregate_type TEXT, aggregate_id TEXT
     )''',
     '''CREATE TABLE sync_conflicts (
       id TEXT PRIMARY KEY, event_uuid TEXT NOT NULL, aggregate_type TEXT NOT NULL,
