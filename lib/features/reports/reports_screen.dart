@@ -54,6 +54,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         _weekReports = weekReports;
         _loading = false;
       });
+      await SecurityRepository(db).recordActivity(
+        branchId: profile.branchId, actorId: await PosSessionStore.userId(),
+        action: 'report_generated', entityType: 'report', entityId: 'daily_sales',
+        reason: 'Daily sales report generated',
+        details: {'date': selectedDate.toIso8601String(), 'billCount': results[0].billCount},
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() { _error = e.toString(); _loading = false; });
