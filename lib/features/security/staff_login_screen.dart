@@ -20,7 +20,6 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
-  bool _hasDemoAccounts = false;
 
   @override
   void initState() {
@@ -43,16 +42,9 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
         'SELECT id, display_name FROM users WHERE branch_id = ? AND is_active = 1 ORDER BY display_name COLLATE NOCASE',
         [profile.branchId],
       );
-      final demoRows = await db.raw.query(
-        'app_settings',
-        where: 'branch_id = ? AND setting_key = ?',
-        whereArgs: [profile.branchId, 'demo_data_seeded_v1'],
-        limit: 1,
-      );
       if (!mounted) return;
       setState(() {
         _users = users;
-        _hasDemoAccounts = demoRows.isNotEmpty && demoRows.first['setting_value'] == 'seeded_demo_records';
         _selectedUserId = users.isEmpty ? null : users.first['id'] as String;
         _loading = false;
       });
@@ -69,7 +61,7 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
       final user = await SecurityRepository(db).authenticate(
         _selectedUserId!, _pin.text,
       );
-      if (user == null) throw StateError('PIN ghalat hai ya account inactive hai.');
+      if (user == null) throw StateError('Password ghalat hai ya account inactive hai.');
       await PosSessionStore.signIn(user['id'] as String, roles: user['roles'] as String? ?? '');
       if (!mounted) return;
       final roles = (user['roles'] as String? ?? '').toLowerCase();
@@ -106,7 +98,7 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                     Text('POS PRO', textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
                     const SizedBox(height: 6),
-                    const Text('Staff login • Select your own account',
+                    const Text('Secure staff login • Select your account',
                       textAlign: TextAlign.center),
                     const SizedBox(height: 26),
                     if (_users.isEmpty) ...[
@@ -116,11 +108,9 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                       FilledButton.icon(
                         onPressed: () => context.go('/shifts'),
                         icon: const Icon(Icons.store_mall_directory_outlined),
-                        label: const Text('First-time Owner setup'),
+                        label: const Text('Owner account setup'),
                       ),
                     ] else ...[
-                      if (_hasDemoAccounts)
-                        const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('DEMO test PINs: Owner 0000 • Waiter Ali 1111 • Waiter Sara 1112 • Waiter Bilal 1113 • Kitchen 2222 • Cashier 3333. Real use se pehle in PINs ko change karein.'))),
                       DropdownButtonFormField<String>(
                         value: _selectedUserId,
                         decoration: const InputDecoration(labelText: 'Staff account', border: OutlineInputBorder()),
@@ -134,9 +124,9 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                       TextField(
                         controller: _pin,
                         obscureText: true,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        decoration: const InputDecoration(labelText: 'Your PIN', border: OutlineInputBorder()),
+                        keyboardType: TextInputType.visiblePassword,
+                        maxLength: 64,
+                        decoration: const InputDecoration(labelText: 'Your password', border: OutlineInputBorder()),
                         onSubmitted: (_) => _busy ? null : _login(),
                       ),
                       const SizedBox(height: 12),
