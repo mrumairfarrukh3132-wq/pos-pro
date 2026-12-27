@@ -29,6 +29,7 @@ The Firebase project must have Cloud Firestore created and Anonymous Authenticat
 ## Important operational limits
 - Pairing currently requires the same local business/branch database IDs, so restore the owner database backup to each new phone before requesting approval.
 - Cloud sync is event-based and uses the existing snapshot/inbox conflict validation. It retries while the app is in the foreground; it does not run as a guaranteed OS background task when the app is closed.
+- Cloud sync currently transports the existing outbox event producers (checkout/sales, KOT status, and inventory mutations). It is not yet a full database replication layer: menu/catalog master-data edits, every settings table, and row deletions do not all have complete outbox coverage.
 - Cloud sync does not synchronize staff PIN/password credentials.
 - Anonymous Firebase identity is installation-scoped. Clearing app data or reinstalling can change that identity; the owner may need to approve the replacement installation.
 - Cloud backup of the raw SQLite database is not implemented. The existing backup screen exports/restores a local `.db` file.
