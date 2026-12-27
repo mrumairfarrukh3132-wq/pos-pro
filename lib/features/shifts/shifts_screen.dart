@@ -92,6 +92,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
         final role = roles.toLowerCase();
         context.go(role.contains('kitchen') ? '/kot'
           : role.contains('order taker') || role.contains('waiter') ? '/order-entry'
+          : role.contains('cashier') ? '/open-orders'
           : '/dashboard');
       }
     }
