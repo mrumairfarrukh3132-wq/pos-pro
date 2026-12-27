@@ -113,6 +113,7 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                             Text(
                               '${ticket['department_name'] ?? 'Kitchen'} • $orderType${tableName == null ? '' : ' • Table $tableName'}',
                             ),
+                            Text('Order placed: ${ticket['order_opened_at']} • KOT sent: ${ticket['sent_at'] ?? createdAt}'),
                             Text(
                               'Waiting: ${_age(createdAt)}',
                               style: TextStyle(
@@ -145,6 +146,8 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                                             Text(variant),
                                           if (notes != null && notes.isNotEmpty)
                                             Text('Note: $notes'),
+                                          Text('Required: ${item['prep_time_minutes'] ?? 15} min • Added: ${item['added_at'] ?? createdAt}',
+                                            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.primary)),
                                         ],
                                       ),
                                     ),
