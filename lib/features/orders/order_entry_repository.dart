@@ -12,10 +12,20 @@ class OrderEntryRepository {
   Future<int> sendToKitchen({
     required String branchId,
     required String userId,
-    required String tableId,
+    String? tableId,
     required List<CartLine> cart,
+    String orderType = 'dine_in',
+    String? customerId,
+    String source = 'waiter',
   }) async {
     if (cart.isEmpty) throw ArgumentError('Pehle order mein items add karein.');
+    if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) {
+      throw ArgumentError('Invalid order type.');
+    }
+    if (orderType == 'dine_in' && tableId == null) {
+      throw ArgumentError('Dine-in ke liye table select karein.');
+    }
+    if (!['waiter', 'pos'].contains(source)) throw ArgumentError('Invalid order source.');
     final now = DateTime.now().toUtc().toIso8601String();
     final orderId = _uuid.v4();
     return database.transaction((txn) async {
@@ -26,29 +36,33 @@ class OrderEntryRepository {
         limit: 1,
       );
       if (userRows.isEmpty) throw StateError('Staff login expire ho gaya. Dobara login karein.');
+      final requiredPermission = source == 'waiter' ? 'orders.create' : 'sales.create';
       final permissionRows = await txn.rawQuery("""
         SELECT 1 FROM user_roles ur
         JOIN role_permissions rp ON rp.role_id = ur.role_id
         JOIN permissions p ON p.id = rp.permission_id
-        WHERE ur.user_id = ? AND p.code = 'orders.create'
+        WHERE ur.user_id = ? AND p.code = ?
         LIMIT 1
-      """, [userId]);
+      """, [userId, requiredPermission]);
       if (permissionRows.isEmpty) throw StateError('Aapko order create karne ki permission nahi hai.');
-      final takerRows = await txn.query(
-        'order_takers',
-        where: 'user_id = ? AND branch_id = ? AND is_active = 1',
-        whereArgs: [userId, branchId],
-        limit: 1,
-      );
-      if (takerRows.isEmpty) throw StateError('Is login ke saath order taker profile linked nahi hai.');
-      final takerSyncRow = Map<String, Object?>.from(takerRows.first);
-      final tableRows = await txn.rawQuery("""
-        SELECT t.id FROM dining_tables t
-        JOIN halls h ON h.id = t.hall_id
-        WHERE t.id = ? AND h.branch_id = ? AND t.status != 'cleaning'
-        LIMIT 1
-      """, [tableId, branchId]);
-      if (tableRows.isEmpty) throw StateError('Selected table free nahi hai ya is branch ka nahi.');
+      final takerRows = source == 'waiter'
+          ? await txn.query('order_takers',
+              where: 'user_id = ? AND branch_id = ? AND is_active = 1',
+              whereArgs: [userId, branchId], limit: 1)
+          : <Map<String, Object?>>[];
+      if (source == 'waiter' && takerRows.isEmpty) {
+        throw StateError('Is login ke saath order taker profile linked nahi hai.');
+      }
+      final takerSyncRow = takerRows.isEmpty ? null : Map<String, Object?>.from(takerRows.first);
+      if (tableId != null) {
+        final tableRows = await txn.rawQuery("""
+          SELECT t.id FROM dining_tables t
+          JOIN halls h ON h.id = t.hall_id
+          WHERE t.id = ? AND h.branch_id = ? AND t.status != 'cleaning'
+          LIMIT 1
+        """, [tableId, branchId]);
+        if (tableRows.isEmpty) throw StateError('Selected table is unavailable or belongs to another branch.');
+      }
       var departments = await txn.query(
         'kitchen_departments',
         columns: ['id'],
@@ -72,10 +86,11 @@ class OrderEntryRepository {
         'id': orderId,
         'branch_id': branchId,
         'order_no': orderNumber.first['next_no'],
-        'order_type': 'dine_in',
-        'source': 'waiter',
+        'order_type': orderType,
+        'source': source,
         'table_id': tableId,
-        'order_taker_id': takerRows.first['id'],
+        'customer_id': customerId,
+        'order_taker_id': takerRows.isEmpty ? null : takerRows.first['id'],
         'status': 'open',
         'opened_at': now,
         'updated_at': now,
@@ -144,8 +159,10 @@ class OrderEntryRepository {
           });
         }
       }
-      await txn.update('dining_tables', {'status': 'occupied'},
-        where: 'id = ?', whereArgs: [tableId]);
+      if (tableId != null) {
+        await txn.update('dining_tables', {'status': 'occupied'},
+          where: 'id = ?', whereArgs: [tableId]);
+      }
       await SyncOutbox.enqueue(
         txn,
         branchId: branchId,
@@ -161,7 +178,7 @@ class OrderEntryRepository {
             [orderId]),
           'kitchen_departments': await txn.query('kitchen_departments',
             where: 'branch_id = ?', whereArgs: [branchId]),
-          'order_takers': [takerSyncRow],
+          'order_takers': takerSyncRow == null ? <Map<String, Object?>>[] : [takerSyncRow],
           'order_items': await txn.query('order_items', where: 'order_id = ?', whereArgs: [orderId]),
           'order_item_modifiers': await txn.query('order_item_modifiers',
             where: 'order_item_id IN (SELECT id FROM order_items WHERE order_id = ?)',
@@ -171,11 +188,12 @@ class OrderEntryRepository {
             for (final id in ticketIds)
               ...await txn.query('kot_items', where: 'kot_ticket_id = ?', whereArgs: [id]),
           ],
-          'halls': await txn.rawQuery(
+          'halls': tableId == null ? <Map<String, Object?>>[] : await txn.rawQuery(
             'SELECT h.* FROM halls h JOIN dining_tables t ON t.hall_id=h.id WHERE t.id=?',
             [tableId],
           ),
-          'dining_tables': await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId]),
+          'dining_tables': tableId == null ? <Map<String, Object?>>[] :
+            await txn.query('dining_tables', where: 'id = ?', whereArgs: [tableId]),
         },
       );
       return orderNumber.first['next_no'] as int;
