@@ -30,6 +30,17 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
   String? _lastShareText;
   String? _error;
   final List<CartLine> _cart = [];
+  final Set<int> _removingCartLines = {};
+
+  void _removeCartLine(CartLine line) {
+    final key = line.hashCode;
+    if (_removingCartLines.contains(key)) return;
+    setState(() => _removingCartLines.add(key));
+    Future.delayed(const Duration(milliseconds: 280), () {
+      if (!mounted) return;
+      setState(() { _cart.remove(line); _removingCartLines.remove(key); });
+    });
+  }
 
   @override
   void initState() {
@@ -275,17 +286,17 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final line in _cart)
-                    DeleteCollapse(visible: true, child: SwipeActionTile(
-                      key: ValueKey(line.item.id),
-                      onDismiss: () => setState(() => _cart.remove(line)),
+                    DeleteCollapse(visible: !_removingCartLines.contains(line.hashCode), child: SwipeActionTile(
+                      key: ValueKey(line.hashCode),
+                      onDismiss: () => _removeCartLine(line),
                       background: const Padding(padding: EdgeInsets.all(18), child: Icon(Icons.delete_outline_rounded, color: Colors.red)),
                       child: Row(
                         children: [
                           Expanded(child: Text('${line.quantity} × ${line.item.name}')),
                           IconButton(
-                            onPressed: _sending ? null : () => setState(() {
-                              if (line.quantity > 1) { line.quantity--; } else { _cart.remove(line); }
-                            }),
+                            onPressed: _sending ? null : () {
+                              if (line.quantity > 1) { setState(() => line.quantity--); } else { _removeCartLine(line); }
+                            },
                             icon: const Icon(Icons.remove_circle_outline),
                           ),
                           IconButton(
