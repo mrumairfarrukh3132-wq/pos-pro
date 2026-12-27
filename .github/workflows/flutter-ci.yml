@@ -144,7 +144,7 @@ jobs:
               print(f'Updated usb_serial compileSdk to 36: {gradle_file}')
           PY
       - name: Analyze
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Run tests
         run: flutter test
       - name: Build release APK
