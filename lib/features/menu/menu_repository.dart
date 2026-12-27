@@ -23,7 +23,7 @@ class MenuAddon {
 class MenuItem {
   const MenuItem({required this.id, required this.name, required this.categoryId,
     required this.description, required this.available, required this.channelPrices,
-    required this.variants, required this.addons, required this.prepTimeMinutes, this.kitchenDepartmentId});
+    required this.variants, required this.addons, this.prepTimeMinutes = 15, this.kitchenDepartmentId});
   final String id, name, categoryId, description;
   final String? kitchenDepartmentId;
   final int prepTimeMinutes;
