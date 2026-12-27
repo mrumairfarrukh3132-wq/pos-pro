@@ -280,7 +280,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final table = _tables.where((t) => t['id'] == _tableId).toList();
     final tableLabel = table.isEmpty ? 'No table' : '${table.first['hall_name']} • ${table.first['name']}';
     final lines = _cart.map((line) =>
-      '${line.quantity} × ${line.item.name}${line.variant == null ? '' : ' • ${line.variant!.name}'} = ${_format(line.lineTotalMinor)}').join('\\n');
+      '${line.quantity} × ${line.item.name}${line.variant == null ? '' : ' • ${line.variant!.name}'} = ${_format(line.lineTotalMinor)}').join('\n');
     return [
       'POS PRO — ORDER',
       if (orderNo != null) 'Order #$orderNo',
@@ -292,7 +292,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       '',
       'Total: ${_format(_total)}',
       'Status: Sent to kitchen / payment pending',
-    ].join('\\n');
+    ].join('\n');
   }
 
   Future<void> _shareOrder([String? text]) async {
