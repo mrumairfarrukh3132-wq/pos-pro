@@ -48,11 +48,11 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
     final controller = TextEditingController(
       text: item?['display_name'] as String? ?? '',
     );
-    final pin = TextEditingController();
+    final password = TextEditingController();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(item == null ? 'Create order taker login' : 'Edit order taker'),
+        title: Text(item == null ? 'Create waiter login' : 'Edit waiter'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -65,11 +65,11 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
             if (item == null) ...[
               const SizedBox(height: 10),
               TextField(
-                controller: pin,
+                controller: password,
                 obscureText: true,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Login PIN (4–6 digits)'),
+                keyboardType: TextInputType.visiblePassword,
+                maxLength: 64,
+                decoration: const InputDecoration(labelText: 'Initial password (8–64 characters)'),
               ),
             ],
           ],
@@ -94,7 +94,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
           final orderTakerRoles = roles.where((role) => role['name'] == 'Order Taker').toList();
           if (orderTakerRoles.isEmpty) throw StateError('Order Taker role setup nahi mila.');
           await _repository!.addUser(
-            _branchId!, controller.text, pin.text,
+            _branchId!, controller.text, password.text,
             orderTakerRoles.first['id'] as String,
           );
         } else {
@@ -116,7 +116,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
       }
     }
     controller.dispose();
-    pin.dispose();
+    password.dispose();
   }
 
   Future<void> _toggle(Map<String, Object?> item) async {
@@ -146,7 +146,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
         bottomNavigationBar: const PosBottomNavigationBar(),
         appBar: AppBar(
           leading: const PosMenuButton(),
-          title: const Text('Order takers'),
+          title: const Text('Waiter accounts'),
           actions: [
             IconButton(
               onPressed: _busy ? null : _load,
@@ -157,12 +157,12 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _busy ? null : () => _edit(),
           icon: const Icon(Icons.person_add_alt_1_rounded),
-          label: const Text('Add order taker'),
+          label: const Text('Add waiter'),
         ),
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _items.isEmpty
-                ? const Center(child: Text('No order taker logins yet. Add the first one with a PIN.'))
+                ? const Center(child: Text('No order taker logins yet. Add the first one with a password.'))
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: _items.length,
