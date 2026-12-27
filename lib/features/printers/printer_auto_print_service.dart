@@ -14,6 +14,7 @@ class PrinterAutoPrintService {
       SELECT b.id, b.bill_no, b.order_id, b.subtotal_minor, b.discount_minor,
         b.tax_minor, b.service_charge_minor, b.total_minor, b.created_at,
         o.order_no, o.order_type, t.name AS table_name,
+        (SELECT GROUP_CONCAT(DISTINCT ot.display_name) FROM bill_orders bo2 JOIN orders o2 ON o2.id=bo2.order_id JOIN order_takers ot ON ot.id=o2.order_taker_id WHERE bo2.bill_id=b.id AND ot.display_name IS NOT NULL) AS order_taker_name,
         (SELECT GROUP_CONCAT(o2.order_no, ', ') FROM bill_orders bo2 JOIN orders o2 ON o2.id=bo2.order_id WHERE bo2.bill_id=b.id) AS order_numbers,
         br.id AS branch_id, bus.name AS restaurant_name,
         bus.address AS restaurant_address, bus.phone AS restaurant_phone,
@@ -138,6 +139,8 @@ class PrinterAutoPrintService {
     ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
     final table = bill['table_name'] as String?;
     if (table != null) ticket.text('Table: $table');
+    final orderTaker = bill['order_taker_name'] as String?;
+    if (orderTaker != null && orderTaker.isNotEmpty) ticket.text('Order taker: $orderTaker');
     if (showBillTime) ticket.text('Bill time: ${_date(bill['created_at'] as String)}');
     ticket.separator();
     for (final item in items) {
@@ -185,6 +188,8 @@ class PrinterAutoPrintService {
     ticket.separator();
     ticket.text('KOT #${kot['ticket_no']}   Order #${kot['ticket_order_no']}');
     ticket.text('Department: ${kot['department_name'] ?? 'Kitchen'}');
+    final orderTaker = bill['order_taker_name'] as String?;
+    if (orderTaker != null && orderTaker.isNotEmpty) ticket.text('Order taker: $orderTaker');
     ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
     final table = bill['table_name'] as String?;
     if (table != null) ticket.text('TABLE: $table',
