@@ -69,7 +69,9 @@ class PosNavigationDrawer extends StatelessWidget {
       ? const [_PosNavGroup('KITCHEN', [_PosNavItem('Kitchen orders (KOT)', Icons.soup_kitchen_rounded, '/kot')])]
       : orderTakerOnly
         ? const [_PosNavGroup('ORDER TAKING', [_PosNavItem('Take order', Icons.add_shopping_cart_rounded, '/order-entry'), _PosNavItem('My account & PIN', Icons.person_outline_rounded, '/account')])]
-        : _groups;
+        : role.contains('owner')
+          ? [..._groups, const _PosNavGroup('OWNER CONTROL', [_PosNavItem('Activity History', Icons.manage_history_rounded, '/activity-history')])]
+          : _groups;
     final current = GoRouterState.of(context).uri.path;
     final colors = Theme.of(context).colorScheme;
     return Drawer(
