@@ -12,7 +12,7 @@ class SyncRepository {
   static const _uuid = Uuid();
   static const _domainTables = <String>{
     'menu_items', 'halls', 'orders', 'order_items', 'order_item_modifiers', 'bills', 'bill_items',
-    'bill_adjustments', 'payments', 'kot_tickets', 'kot_items',
+    'bill_adjustments', 'bill_orders', 'payments', 'kot_tickets', 'kot_items',
     'ingredients', 'stock_movements', 'purchase_orders', 'purchase_lines',
     'suppliers', 'expenses', 'expense_categories', 'recipes', 'recipe_lines',
     'customers', 'loyalty_transactions', 'dining_tables',
