@@ -190,7 +190,10 @@ class QrOrderingService {
     final branchId = table['branch_id'] as String;
     final tableId = table['table_id'] as String;
     final requestId = fields['request_id'] ?? '';
-    if (!RegExp(r'^[0-9a-fA-F-]{36} = _uuid.v4();
+    if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(requestId)) {
+      throw ArgumentError('Order form expire ho gaya. Menu refresh karke dobara try karein.');
+    }
+    final orderId = _uuid.v4();
     final now = DateTime.now().toUtc().toIso8601String();
 
     final orderNo = await database.transaction((txn) async {
