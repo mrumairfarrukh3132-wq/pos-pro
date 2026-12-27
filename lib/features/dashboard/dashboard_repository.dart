@@ -7,6 +7,9 @@ class DashboardMetrics {
     required this.ordersToday,
     required this.runningOrders,
     required this.freeTables,
+    required this.pendingBills,
+    required this.expensesTodayMinor,
+    required this.hourlySalesMinor,
     required this.currencyCode,
   });
 
@@ -14,12 +17,17 @@ class DashboardMetrics {
   final int ordersToday;
   final int runningOrders;
   final int freeTables;
+  final int pendingBills;
+  final int expensesTodayMinor;
+  final Map<int, int> hourlySalesMinor;
   final String currencyCode;
 
-  String get formattedSales {
+  String formatMoney(int minor) {
     final symbol = currencyCode.toUpperCase() == 'PKR' ? 'Rs ' : '$currencyCode ';
-    return '$symbol${NumberFormat('#,##0.00').format(salesMinor / 100)}';
+    return '$symbol${NumberFormat('#,##0.00').format(minor / 100)}';
   }
+
+  String get formattedSales => formatMoney(salesMinor);
 }
 
 class DashboardRepository {
@@ -52,6 +60,29 @@ class DashboardRepository {
       JOIN halls h ON h.id = t.hall_id
       WHERE h.branch_id = ? AND t.status = 'free'
     ''', [branchId]);
+    final pending = await database.raw.rawQuery('''
+      SELECT COUNT(*) AS total
+      FROM bills b
+      WHERE b.branch_id = ? AND b.status != 'void'
+        AND b.total_minor > COALESCE((
+          SELECT SUM(p.amount_minor) FROM payments p
+          WHERE p.bill_id = b.id AND p.status = 'captured'
+        ), 0)
+    ''', [branchId]);
+    final expenses = await database.raw.rawQuery('''
+      SELECT COALESCE(SUM(amount_minor), 0) AS amount
+      FROM expenses
+      WHERE branch_id = ? AND created_at >= ? AND created_at < ?
+    ''', [branchId, start, end]);
+    final hourly = await database.raw.rawQuery('''
+      SELECT CAST(strftime('%H', COALESCE(posted_at, created_at)) AS INTEGER) AS hour,
+        COALESCE(SUM(total_minor), 0) AS amount
+      FROM bills
+      WHERE branch_id = ? AND status != 'void'
+        AND COALESCE(posted_at, created_at) >= ?
+        AND COALESCE(posted_at, created_at) < ?
+      GROUP BY hour ORDER BY hour
+    ''', [branchId, start, end]);
 
     int value(Map<String, Object?> row, String key) =>
         (row[key] as num?)?.toInt() ?? 0;
@@ -61,6 +92,13 @@ class DashboardRepository {
       ordersToday: value(orders.first, 'total'),
       runningOrders: value(orders.first, 'running'),
       freeTables: value(tables.first, 'free_count'),
+      pendingBills: value(pending.first, 'total'),
+      expensesTodayMinor: value(expenses.first, 'amount'),
+      hourlySalesMinor: {
+        for (final row in hourly)
+          (row['hour'] as num?)?.toInt() ?? 0:
+              (row['amount'] as num?)?.toInt() ?? 0,
+      },
       currencyCode: currencyCode,
     );
   }
