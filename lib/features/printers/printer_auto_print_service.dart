@@ -29,6 +29,10 @@ class PrinterAutoPrintService {
     if (billRows.isEmpty) return ['Bill record not found for printing.'];
     final bill = billRows.first;
     final branchId = bill['branch_id']! as String;
+    final optionRows = await database.raw.query('app_settings',
+      where: 'branch_id=? AND setting_key IN (?,?,?,?)',
+      whereArgs: [branchId, 'print_bill_show_times', 'print_bill_show_item_times', 'print_kot_show_times', 'print_kot_show_prep_time']);
+    final options = {for (final row in optionRows) row['setting_key'] as String: row['setting_value'] == '1'};
     final profiles = await database.raw.query(
       'printer_profiles',
       where: 'branch_id = ? AND is_active = 1',
@@ -46,7 +50,9 @@ class PrinterAutoPrintService {
           FROM bill_items bi LEFT JOIN order_items oi ON oi.id=bi.order_item_id
           WHERE bi.bill_id = ? ORDER BY bi.rowid
         ''', [billId]);
-        await _printBill(billPrinter, bill, items);
+        await _printBill(billPrinter, bill, items,
+          showBillTime: options['print_bill_show_times'] ?? true,
+          showItemTimes: options['print_bill_show_item_times'] ?? true);
       } catch (error) {
         warnings.add('Bill printer ${billPrinter.name}: $error');
       }
@@ -104,7 +110,9 @@ class PrinterAutoPrintService {
           WHERE ki.kot_ticket_id = ?
           ORDER BY oi.added_at, oi.item_name_snapshot
         ''', [ticket['id']]);
-        await _printKot(printer, bill, ticket, items);
+        await _printKot(printer, bill, ticket, items,
+          showTimes: options['print_kot_show_times'] ?? true,
+          showPrepTime: options['print_kot_show_prep_time'] ?? true);
       } catch (error) {
         warnings.add('KOT printer ${printer.name}: $error');
       }
@@ -115,8 +123,10 @@ class PrinterAutoPrintService {
   Future<void> _printBill(
     PrinterProfile profile,
     Map<String, Object?> bill,
-    List<Map<String, Object?>> items,
-  ) async {
+    List<Map<String, Object?>> items, {
+    required bool showBillTime,
+    required bool showItemTimes,
+  }) async {
     final ticket = await Ticket.create(
       profile.paperWidth == 58 ? PaperSize.mm58 : PaperSize.mm80,
     );
@@ -128,7 +138,7 @@ class PrinterAutoPrintService {
     ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
     final table = bill['table_name'] as String?;
     if (table != null) ticket.text('Table: $table');
-    ticket.text('Bill time: ${_date(bill['created_at'] as String)}');
+    if (showBillTime) ticket.text('Bill time: ${_date(bill['created_at'] as String)}');
     ticket.separator();
     for (final item in items) {
       final qty = (item['qty_milli'] as int) / 1000;
@@ -137,7 +147,7 @@ class PrinterAutoPrintService {
       ticket.text('  ${_money(item['unit_price_minor'] as int)}  =  ${_money(item['line_total_minor'] as int)}',
         align: PrintAlign.right);
       final addedAt = item['added_at'] as String?;
-      if (addedAt != null) ticket.text('  Ordered: ${_date(addedAt)}');
+      if (showItemTimes && addedAt != null) ticket.text('  Ordered: ${_date(addedAt)}');
     }
     ticket.separator();
     ticket.text('Subtotal: ${_money(bill['subtotal_minor'] as int)}', align: PrintAlign.right);
@@ -161,8 +171,10 @@ class PrinterAutoPrintService {
     PrinterProfile profile,
     Map<String, Object?> bill,
     Map<String, Object?> kot,
-    List<Map<String, Object?>> items,
-  ) async {
+    List<Map<String, Object?>> items, {
+    required bool showTimes,
+    required bool showPrepTime,
+  }) async {
     final ticket = await Ticket.create(
       profile.paperWidth == 58 ? PaperSize.mm58 : PaperSize.mm80,
     );
@@ -177,8 +189,10 @@ class PrinterAutoPrintService {
     final table = bill['table_name'] as String?;
     if (table != null) ticket.text('TABLE: $table',
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
-    ticket.text('Order time: ${_date(kot['order_opened_at'] as String)}');
-    ticket.text('KOT sent: ${_date((kot['sent_at'] as String?) ?? (kot['order_opened_at'] as String))}');
+    if (showTimes) {
+      ticket.text('Order time: ${_date(kot['order_opened_at'] as String)}');
+      ticket.text('KOT sent: ${_date((kot['sent_at'] as String?) ?? (kot['order_opened_at'] as String))}');
+    }
     ticket.separator();
     for (final item in items) {
       final qty = (item['qty_milli'] as int) / 1000;
@@ -188,7 +202,7 @@ class PrinterAutoPrintService {
       if (variant != null && variant.isNotEmpty) ticket.text('  $variant');
       final notes = (item['item_notes'] as String?) ?? (item['kot_notes'] as String?);
       if (notes != null && notes.isNotEmpty) ticket.text('  NOTE: $notes');
-      ticket.text('  Required: ${item['prep_time_minutes'] ?? 15} min • Added: ${_date(item['added_at'] as String)}');
+      if (showPrepTime) ticket.text('  Required: ${item['prep_time_minutes'] ?? 15} min • Added: ${_date(item['added_at'] as String)}');
     }
     ticket.feed(3);
     ticket.cut();
