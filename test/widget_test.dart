@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pos_pro/app.dart';
 import 'package:pos_pro/features/dashboard/dashboard_repository.dart';
 import 'package:pos_pro/features/dashboard/dashboard_screen.dart';
 
