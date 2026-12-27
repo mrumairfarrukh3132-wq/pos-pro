@@ -189,6 +189,7 @@ class FirebaseCloudSyncService {
           'eventUuid': eventId,
           'aggregateType': event['aggregate_type'],
           'aggregateId': event['aggregate_id'],
+          'branchId': branchId,
           'payloadJson': event['payload_json'],
           'createdAt': event['created_at'],
           'sourceDeviceId': localDeviceId,
