@@ -6,6 +6,7 @@
 - Owner-issued pairing invitations use 256-bit random IDs and expire after 15 minutes.
 - New installations submit a pairing request; the owner explicitly approves the device and role.
 - Branch events are uploaded from the existing SQLite sync outbox and downloaded into the existing validated sync inbox.
+- Automatic foreground sync retries every 45 seconds and when the app resumes; manual Sync Now remains available.
 - Firestore events are immutable; retries are idempotent. Membership is branch-scoped.
 - Firestore rules deny unauthenticated access, restrict event writes to approved branch members, and reserve membership/invitation management for the owner.
 - Local Wi-Fi/hotspot sync remains available.
@@ -27,7 +28,8 @@ The Firebase project must have Cloud Firestore created and Anonymous Authenticat
 
 ## Important operational limits
 - Pairing currently requires the same local business/branch database IDs, so restore the owner database backup to each new phone before requesting approval.
-- Cloud sync is event-based and uses the existing snapshot/inbox conflict validation. It does not synchronize staff PIN/password credentials.
+- Cloud sync is event-based and uses the existing snapshot/inbox conflict validation. It retries while the app is in the foreground; it does not run as a guaranteed OS background task when the app is closed.
+- Cloud sync does not synchronize staff PIN/password credentials.
 - Anonymous Firebase identity is installation-scoped. Clearing app data or reinstalling can change that identity; the owner may need to approve the replacement installation.
 - Cloud backup of the raw SQLite database is not implemented. The existing backup screen exports/restores a local `.db` file.
 - The QR is displayed for sharing; the joining phone currently enters the code manually (QR scanning is not wired into the app).
