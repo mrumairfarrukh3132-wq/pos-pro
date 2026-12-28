@@ -36,6 +36,32 @@ class SyncOutbox {
         'last_seen_at': DateTime.now().toUtc().toIso8601String(),
       });
     }
+
+    // The grouped snapshot below contains the current row images for these
+    // records. Mark their trigger entries covered to avoid sending duplicates.
+    final changeLogTable = await txn.rawQuery("""
+      SELECT 1 FROM sqlite_master
+      WHERE type = 'table' AND name = 'sync_change_log' LIMIT 1
+    """);
+    if (changeLogTable.isNotEmpty) {
+      final queuedAt = DateTime.now().toUtc().toIso8601String();
+      for (final entry in tables.entries) {
+        final ids = entry.value
+            .map((row) => row['id'])
+            .whereType<String>()
+            .toSet()
+            .toList();
+        if (ids.isEmpty) continue;
+        final placeholders = List.filled(ids.length, '?').join(',');
+        await txn.update(
+          'sync_change_log',
+          {'synced_at': queuedAt},
+          where: 'branch_id = ? AND table_name = ? AND record_id IN ($placeholders) AND synced_at IS NULL',
+          whereArgs: [branchId, entry.key, ...ids],
+        );
+      }
+    }
+
     final payload = <String, Object?>{
       'schemaVersion': 1,
       'branchId': branchId,
