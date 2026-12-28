@@ -40,7 +40,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   String money(Object? v) => 'Rs ' + (((v as num?)?.toInt() ?? 0) / 100).toStringAsFixed(2);
   String qty(Object? v) => (((v as num?)?.toInt() ?? 0) / 1000).toStringAsFixed(3);
   int minor(String s) => Money.parseMinorUnits(s);
-  int milli(String s) => Money.parseScaled(s, decimalPlaces: 3);
+  int milli(String s) {
+    final value = Money.parseScaled(s, decimalPlaces: 3);
+    if (value <= 0 || value > 1000000000) {
+      throw const FormatException('Quantity supported range se bahar hai.');
+    }
+    return value;
+  }
   Future<void> run(Future<void> Function() action) async {
     try { await action(); await load(); if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved successfully'))); }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
