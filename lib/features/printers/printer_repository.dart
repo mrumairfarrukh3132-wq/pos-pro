@@ -73,6 +73,9 @@ class PrinterRepository {
     required String documentType,
     String? usbPlatform,
   }) async {
+    if (await this.branchId() != branchId) {
+      throw StateError('Printer action does not match the active branch.');
+    }
     final cleanName = name.trim();
     final cleanAddress = address.trim();
     const types = {'network', 'bluetooth', 'ble', 'usb'};
