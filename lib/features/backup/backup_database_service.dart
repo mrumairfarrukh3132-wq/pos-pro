@@ -17,6 +17,10 @@ class BackupDatabaseService {
       if (integrity.isEmpty || integrity.first.values.first != 'ok') {
         throw const FormatException('Backup database integrity check fail ho gaya.');
       }
+      final foreignKeyErrors = await checkDb.rawQuery('PRAGMA foreign_key_check');
+      if (foreignKeyErrors.isNotEmpty) {
+        throw const FormatException('Backup database mein foreign-key errors hain.');
+      }
       final versionRows = await checkDb.rawQuery('PRAGMA user_version');
       final version = (versionRows.first.values.first as num).toInt();
       if (version < 1 || version > PosDatabase.schemaVersion) {
