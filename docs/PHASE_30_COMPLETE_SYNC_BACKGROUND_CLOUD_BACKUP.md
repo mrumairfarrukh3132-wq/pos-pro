@@ -30,7 +30,7 @@
 
 - Cloud backup uses Firestore document chunks, not Cloud Storage. Current safety limits: 80 MB original SQLite file and 24 MB compressed file.
 - Backups are owner-only and branch-filtered in the restore picker. They contain the complete SQLite database, including local staff credential hashes, so access must remain restricted to the registered owner and Firebase project administrators.
-- A cloud backup must be created by a registered cloud owner. A paired member device cannot upload or restore full database backups.
+- A cloud backup must be created/restored by the registered cloud owner. A paired member device cannot upload or restore full database backups. The current Firebase anonymous owner identity is installation-scoped; clearing app data or reinstalling can lose that owner identity, so retain the owner installation and a separate local backup until an account-based recovery flow is added.
 - Restore replaces the local SQLite database. Make a current local backup before restoring.
 
 ## Verification required
