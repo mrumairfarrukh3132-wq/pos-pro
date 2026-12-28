@@ -64,11 +64,11 @@ class PosNavigationDrawer extends StatelessWidget {
     if (!roleSnapshot.hasData) return const Drawer(child: Center(child: CircularProgressIndicator()));
     final role = (roleSnapshot.data ?? '').toLowerCase();
     final kitchenOnly = role.contains('kitchen');
-    final orderTakerOnly = role.contains('order taker') || role.contains('waiter');
+    final orderTakerOnly = role.contains('order taker') || role.contains('waiter') || role.contains('customer');
     final groups = kitchenOnly
       ? const [_PosNavGroup('KITCHEN', [_PosNavItem('Kitchen orders (KOT)', Icons.soup_kitchen_rounded, '/kot')])]
       : orderTakerOnly
-        ? const [_PosNavGroup('ORDER TAKING', [_PosNavItem('Take order', Icons.add_shopping_cart_rounded, '/order-entry'), _PosNavItem('My account & PIN', Icons.person_outline_rounded, '/account')])]
+        ? const [_PosNavGroup('ORDER TAKING', [_PosNavItem('New order', Icons.add_shopping_cart_rounded, '/billing'), _PosNavItem('My account & PIN', Icons.person_outline_rounded, '/account')])]
         : _groups;
     final current = GoRouterState.of(context).uri.path;
     final colors = Theme.of(context).colorScheme;
@@ -207,7 +207,7 @@ class PosBottomNavigationBar extends StatelessWidget {
           height: 64,
           destinations: const [NavigationDestination(icon: Icon(Icons.add_shopping_cart_rounded), label: 'Take order')],
           selectedIndex: 0,
-          onDestinationSelected: (_) => context.go('/order-entry'),
+          onDestinationSelected: (_) => context.go('/billing'),
         );
       }
       final current = GoRouterState.of(context).uri.path;
