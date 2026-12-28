@@ -64,7 +64,7 @@ class PosNavigationDrawer extends StatelessWidget {
     if (!roleSnapshot.hasData) return const Drawer(child: Center(child: CircularProgressIndicator()));
     final role = (roleSnapshot.data ?? '').toLowerCase();
     final kitchenOnly = role.contains('kitchen');
-    final orderTakerOnly = role.contains('order taker') || role.contains('waiter') || role.contains('customer');
+    final orderTakerOnly = role.contains('order taker') || role.contains('waiter') || role.contains('customer') || role.contains('customer');
     final groups = kitchenOnly
       ? const [_PosNavGroup('KITCHEN', [_PosNavItem('Kitchen orders (KOT)', Icons.soup_kitchen_rounded, '/kot')])]
       : orderTakerOnly
