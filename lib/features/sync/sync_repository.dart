@@ -540,7 +540,7 @@ class SyncRepository {
   }) async {
     await database.transaction((txn) async {
       final rows = await txn.query('sync_conflicts',
-        where: "id = ? AND status = ? AND json_extract(remote_payload, '$.branchId') = ?",
+        where: "id = ? AND status = ? AND json_extract(remote_payload, '\$.branchId') = ?",
         whereArgs: [conflictId, 'open', branchId], limit: 1);
       if (rows.isEmpty) throw StateError('Open conflict is not in the active branch.');
       final conflict = rows.first;
@@ -570,14 +570,14 @@ class SyncRepository {
   Future<List<Map<String, Object?>>> conflicts(String branchId) =>
       database.raw.rawQuery("""
         SELECT * FROM sync_conflicts
-        WHERE status = ? AND json_extract(remote_payload, '$.branchId') = ?
+        WHERE status = ? AND json_extract(remote_payload, '\$.branchId') = ?
         ORDER BY rowid DESC
       """, ['open', branchId]);
 
   Future<Map<String, int>> summary(String branchId) async {
     final devices = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM devices WHERE branch_id=?', [branchId]);
     final pending = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM sync_outbox o JOIN devices d ON d.id=o.device_id WHERE d.branch_id=? AND o.synced_at IS NULL', [branchId]);
-    final conflicts = await database.raw.rawQuery("SELECT COUNT(*) AS n FROM sync_conflicts WHERE status='open' AND json_extract(remote_payload, '$.branchId')=?", [branchId]);
+    final conflicts = await database.raw.rawQuery("SELECT COUNT(*) AS n FROM sync_conflicts WHERE status='open' AND json_extract(remote_payload, '\$.branchId')=?", [branchId]);
     return {'devices': devices.first['n']! as int, 'pending': pending.first['n']! as int, 'conflicts': conflicts.first['n']! as int};
   }
 
