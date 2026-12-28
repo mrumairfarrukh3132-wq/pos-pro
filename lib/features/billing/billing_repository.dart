@@ -731,6 +731,62 @@ class BillingRepository {
       if ((payments.first['paid'] as num).toInt() > 0) {
         throw StateError('Payment receive ho chuki hai; refund workflow use karein.');
       }
+      final cancelledBills = await txn.rawQuery("""
+        SELECT DISTINCT b.id FROM bills b
+        JOIN bill_orders bo ON bo.bill_id = b.id
+        WHERE bo.order_id IN ($placeholders) AND b.status != 'paid'
+      """, orderIds);
+      final cancelledBillIds = cancelledBills.map((row) => row['id']! as String).toList();
+      final reversalMovementIds = <String>[];
+      final affectedIngredientIds = <String>{};
+      for (final billId in cancelledBillIds) {
+        final movements = await txn.query(
+          'stock_movements',
+          where: "reference_type = 'bill' AND reference_id = ?",
+          whereArgs: [billId],
+        );
+        for (final movement in movements) {
+          final originalQuantity = movement['quantity_milli']! as int;
+          final reversalQuantity = -originalQuantity;
+          final ingredientId = movement['ingredient_id']! as String;
+          final ingredientRows = await txn.query(
+            'ingredients',
+            where: 'id = ? AND branch_id = ?',
+            whereArgs: [ingredientId, branchId],
+            limit: 1,
+          );
+          if (ingredientRows.isEmpty) {
+            throw StateError('Cancellation stock ingredient is missing from this branch.');
+          }
+          final restoredStock = BigInt.from(
+            ingredientRows.first['current_stock_milli']! as int,
+          ) + BigInt.from(reversalQuantity);
+          if (restoredStock < BigInt.zero ||
+              restoredStock > BigInt.from(9000000000000000)) {
+            throw StateError('Cancellation stock reversal exceeds the supported range.');
+          }
+          await txn.update(
+            'ingredients',
+            {'current_stock_milli': restoredStock.toInt()},
+            where: 'id = ? AND branch_id = ?',
+            whereArgs: [ingredientId, branchId],
+          );
+          final reversalId = _uuid.v4();
+          await txn.insert('stock_movements', {
+            'id': reversalId,
+            'ingredient_id': ingredientId,
+            'movement_type': 'sale_cancellation_reversal',
+            'quantity_milli': reversalQuantity,
+            'unit_cost_minor': movement['unit_cost_minor'] as int? ?? 0,
+            'reference_type': 'bill_cancel',
+            'reference_id': billId,
+            'actor_id': userId,
+            'created_at': now,
+          });
+          reversalMovementIds.add(reversalId);
+          affectedIngredientIds.add(ingredientId);
+        }
+      }
       final tickets = await txn.query('kot_tickets',
         where: 'order_id IN ($placeholders)', whereArgs: orderIds);
       final ticketIds = tickets.map((row) => row['id'] as String).toList();
@@ -771,6 +827,16 @@ class BillingRepository {
           'bills': await txn.rawQuery(
             'SELECT b.* FROM bills b JOIN bill_orders bo ON bo.bill_id=b.id WHERE bo.order_id IN ($placeholders)',
             orderIds),
+          if (cancelledBillIds.isNotEmpty) 'stock_movements': await txn.query(
+            'stock_movements',
+            where: "reference_type = 'bill_cancel' AND reference_id IN (${List.filled(cancelledBillIds.length, '?').join(',')})",
+            whereArgs: cancelledBillIds,
+          ),
+          if (affectedIngredientIds.isNotEmpty) 'ingredients': await txn.query(
+            'ingredients',
+            where: 'id IN (${List.filled(affectedIngredientIds.length, '?').join(',')})',
+            whereArgs: affectedIngredientIds.toList(),
+          ),
           if (tableId != null) 'dining_tables': await txn.query('dining_tables', where: 'id=?', whereArgs: [tableId]),
         });
     });
