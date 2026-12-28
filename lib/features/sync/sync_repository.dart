@@ -233,11 +233,11 @@ class SyncRepository {
       if (payload['branchId'] != branchId) continue;
       try {
         await database.transaction((txn) async {
-        await txn.update('sync_control', {'applying_remote': 1}, where: 'id = ?', whereArgs: [1]);
+        await _setApplyingRemote(txn, true);
         final conflict = await _applySnapshot(
           txn, branchId, payload, allowOverwrite: false,
         );
-        await txn.update('sync_control', {'applying_remote': 0}, where: 'id = ?', whereArgs: [1]);
+        await _setApplyingRemote(txn, false);
         if (conflict != null) {
           await txn.insert('sync_conflicts', {
             'id': _uuid.v4(), 'event_uuid': eventId,
@@ -495,6 +495,17 @@ class SyncRepository {
       }
     }
     return row;
+  }
+
+  Future<void> _setApplyingRemote(Transaction txn, bool enabled) async {
+    await txn.execute('''CREATE TABLE IF NOT EXISTS sync_control (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      applying_remote INTEGER NOT NULL DEFAULT 0
+    )''');
+    await txn.insert('sync_control', {'id': 1, 'applying_remote': 0},
+      conflictAlgorithm: ConflictAlgorithm.ignore);
+    await txn.update('sync_control', {'applying_remote': enabled ? 1 : 0},
+      where: 'id = ?', whereArgs: [1]);
   }
 
   Future<void> resolveConflict(String conflictId, {required bool useRemote}) async {
