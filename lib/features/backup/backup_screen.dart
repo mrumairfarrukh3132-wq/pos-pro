@@ -29,7 +29,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     setState(() { _busy = true; _message = null; });
     try {
       final db = await ref.read(posDatabaseProvider.future);
-      await db.raw.execute('PRAGMA wal_checkpoint(FULL)');
+      await db.checkpoint();
       final source = File(db.path);
       if (!await source.exists()) throw StateError('Local database file nahi mili.');
       final bytes = await source.readAsBytes();
@@ -58,7 +58,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     setState(() { _busy = true; _message = null; });
     try {
       final db = await ref.read(posDatabaseProvider.future);
-      await db.raw.execute('PRAGMA wal_checkpoint(FULL)');
+      await db.checkpoint();
       final profile = await ref.read(restaurantProfileProvider.future);
       final id = await CloudDatabaseBackupService().createBackup(
         databasePath: db.path,
