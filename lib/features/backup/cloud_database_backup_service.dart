@@ -99,14 +99,17 @@ class CloudDatabaseBackupService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> listBackups(String businessId) async {
+  Future<List<Map<String, dynamic>>> listBackups({
+    required String businessId,
+    required String branchId,
+  }) async {
     await _requireOwner(businessId);
     final snapshot = await _backups(businessId)
         .orderBy('createdAt', descending: true)
         .limit(20)
         .get();
     return snapshot.docs
-        .where((doc) => doc.data()['status'] == 'ready')
+        .where((doc) => doc.data()['status'] == 'ready' && doc.data()['branchId'] == branchId)
         .map((doc) => {'id': doc.id, ...doc.data()})
         .toList();
   }
