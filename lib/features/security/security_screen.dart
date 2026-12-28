@@ -29,15 +29,15 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
   finally{if(mounted)setState(()=>busy=false);}
  }
  Future<void> addStaff() async{
-  final name=TextEditingController(),password=TextEditingController();String? roleId=roles.isEmpty?null:roles.first['id'] as String;
+  final name=TextEditingController(),username=TextEditingController(),password=TextEditingController();String? roleId=roles.isEmpty?null:roles.first['id'] as String;
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,ss)=>AlertDialog(
    title:const Text('Add staff'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-    TextField(controller:name,decoration:const InputDecoration(labelText:'Staff name')),
+    TextField(controller:name,decoration:const InputDecoration(labelText:'Full name')),\n    TextField(controller:username,autocorrect:false,decoration:const InputDecoration(labelText:'Login username')),
     TextField(controller:password,obscureText:true,keyboardType:TextInputType.visiblePassword,maxLength:64,decoration:const InputDecoration(labelText:'Initial password (8–64 characters)')),
     DropdownButtonFormField<String>(value:roleId,decoration:const InputDecoration(labelText:'Role'),
      items:roles.map((r)=>DropdownMenuItem(value:r['id'] as String,child:Text(r['name'] as String))).toList(),onChanged:(v)=>ss(()=>roleId=v)),
    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Create'))])));
-  if(ok==true&&roleId!=null)await run(()=>repo!.addUser(branchId!,name.text,password.text,roleId!));name.dispose();password.dispose();
+  if(ok==true&&roleId!=null)await run(()=>repo!.addUser(branchId!,name.text,username.text,password.text,roleId!));name.dispose();username.dispose();password.dispose();
  }
  Future<void> resetPin(Map<String,Object?> user) async{
   final password=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
