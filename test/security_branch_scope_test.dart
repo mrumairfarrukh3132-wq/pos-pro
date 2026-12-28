@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_pro/core/database/pos_database.dart';
+import 'package:pos_pro/core/database/active_branch.dart';
 import 'package:pos_pro/features/security/security_repository.dart';
 import 'package:pos_pro/features/shifts/shift_repository.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -19,6 +21,7 @@ void main() {
   });
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     directory = await Directory.systemTemp.createTemp('pos-pro-branch-security-');
     raw = await openDatabase(
       '${directory.path}/test.db',
@@ -69,6 +72,16 @@ void main() {
   tearDown(() async {
     await database.close();
     await directory.delete(recursive: true);
+  });
+
+  test('active branch resolver follows the selected branch and ignores inactive branches', () async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString('pos_pro_active_branch_id', 'branch-b');
+    expect(await ActiveBranch.resolve(database), 'branch-b');
+    await raw.update('branches', {'is_active': 0},
+      where: 'id = ?', whereArgs: ['branch-b']);
+    expect(await ActiveBranch.resolve(database), 'branch-a');
+    expect(preferences.getString('pos_pro_active_branch_id'), 'branch-a');
   });
 
   test('same username in another branch cannot authenticate this branch', () async {
