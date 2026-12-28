@@ -25,6 +25,9 @@ class OrderEntryRepository {
     if (orderType == 'dine_in' && tableId == null) {
       throw ArgumentError('Dine-in ke liye table select karein.');
     }
+    if (orderType != 'dine_in' && tableId != null) {
+      throw ArgumentError('Table sirf dine-in order ke liye select karein.');
+    }
     if (!['waiter', 'pos'].contains(source)) throw ArgumentError('Invalid order source.');
     final now = DateTime.now().toUtc().toIso8601String();
     final orderId = _uuid.v4();
