@@ -23,6 +23,16 @@ class PosDatabase {
     return _instance ??= _open();
   }
 
+  @visibleForTesting
+  static Future<void> createSchemaForTesting(DatabaseExecutor database) async {
+    final batch = database.batch();
+    for (final statement in _schema) {
+      batch.execute(statement);
+    }
+    await batch.commit(noResult: true);
+    await SyncChangeTracking.install(database);
+  }
+
   static Future<PosDatabase> _open() async {
     final directory = await getApplicationDocumentsDirectory();
     final db = await openDatabase(
