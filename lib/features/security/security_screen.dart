@@ -78,7 +78,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
     const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('Password security'),subtitle:Text('Staff passwords are stored as salted cryptographic hashes, not plain text.'))),
     if(staff.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('No staff accounts yet. Add staff to get started.')),
     ...staff.map((u)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(u['display_name'] as String),
-     subtitle:Text((u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
+     subtitle:Text('@'+(u['username']??'').toString()+' • '+(u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='password')resetPin(u);if(v=='toggle')run(()=>repo!.active(branchId!,u['id'] as String,(u['is_active'] as int)!=1));},
       itemBuilder:(_)=>[const PopupMenuItem(value:'password',child:Text('Reset password')),PopupMenuItem(value:'toggle',child:Text((u['is_active'] as int)==1?'Deactivate':'Activate'))])))),
    ])),
