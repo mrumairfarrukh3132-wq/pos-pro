@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/database/database_provider.dart';
+import '../../core/domain/money.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'shift_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
@@ -28,17 +29,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   List<Map<String, Object?>> _movements = [];
   String? _error;
 
-  int _minor(String value) {
-    final amount = double.tryParse(value.trim());
-    if (amount == null || !amount.isFinite || amount < 0) {
-      throw const FormatException('Valid amount enter karein.');
-    }
-    final minor = (amount * 100).round();
-    if (minor > 9000000000000000) {
-      throw const FormatException('Amount bohat zyada hai.');
-    }
-    return minor;
-  }
+  int _minor(String value) => Money.parseMinorUnits(value);
   String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
 
   @override
