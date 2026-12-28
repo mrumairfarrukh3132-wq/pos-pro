@@ -207,6 +207,8 @@ jobs:
       - name: Install and launch release APK on Android emulator
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
