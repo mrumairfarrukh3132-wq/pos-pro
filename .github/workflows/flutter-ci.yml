@@ -35,7 +35,7 @@ jobs:
                   continue
               source = path.read_text()
               if mirror not in source:
-                  source = source.replace('mavenCentral()', mirror + '\\n            mavenCentral()')
+                  source = source.replace('mavenCentral()', mirror + '\n            mavenCentral()')
                   path.write_text(source)
                   print(f'Added Maven Central mirror to {name}')
           PY
