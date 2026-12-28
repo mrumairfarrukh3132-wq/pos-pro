@@ -615,7 +615,7 @@ class BillingRepository {
         whereArgs: [branchId, tableId], orderBy: 'opened_at ASC');
       final orderIds = orders.map((row) => row['id'] as String).toList();
       final placeholders = List.filled(orderIds.length, '?').join(',');
-      final payments = await txn.raw.rawQuery("""
+      final payments = await txn.rawQuery("""
         SELECT COALESCE(SUM(p.amount_minor),0) AS paid
         FROM payments p JOIN bill_orders bo ON bo.bill_id=p.bill_id
         WHERE bo.order_id IN ($placeholders) AND p.status='captured'
