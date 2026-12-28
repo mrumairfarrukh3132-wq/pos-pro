@@ -348,41 +348,6 @@ class SecurityRepository {
     """,[userId,code]);
     return rows.isNotEmpty;
   }
-}
-).hasMatch(cleanUsername))throw ArgumentError('Username 3–32 characters ka ho: a-z, 0-9, dot, underscore ya dash.');
-    if(pin.length<8||pin.length>64)throw ArgumentError('Password kam az kam 8 aur zyada se zyada 64 characters ka hona chahiye.');
-    final duplicate=await database.raw.query('users',where:'branch_id=? AND display_name=? COLLATE NOCASE AND is_active=1',whereArgs:[branchId,clean],limit:1);
-    if(duplicate.isNotEmpty)throw StateError('Is naam ka active staff pehle se mojood hai.');
-    final id=_uuid.v4(),now=DateTime.now().toUtc().toIso8601String();
-    await database.transaction((txn) async {
-      await txn.insert('users',{'id':id,'branch_id':branchId,'display_name':clean,'pin_hash':_hash(pin),'is_active':1,'created_at':now});
-      await txn.insert('user_roles',{'user_id':id,'role_id':roleId});
-      final roleRows = await txn.query('roles', columns: ['name'], where: 'id = ?', whereArgs: [roleId], limit: 1);
-      if (roleRows.isNotEmpty && (roleRows.first['name'] == 'Order Taker' || roleRows.first['name'] == 'Waiter')) {
-        await txn.insert('order_takers', {
-          'id': _uuid.v4(), 'branch_id': branchId, 'user_id': id,
-          'display_name': clean, 'is_active': 1,
-        });
-      }
-      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_created','entity_type':'user','entity_id':id,'reason':'Staff account created','details_json':jsonEncode({'name':clean}),'created_at':now});
-    });
-  }
-  Future<Map<String, Object?>?> authenticate(String userId, String pin) async {
-    final rows = await database.raw.rawQuery("""
-      SELECT u.id, u.display_name, u.pin_hash,
-             GROUP_CONCAT(r.name, ', ') AS roles
-      FROM users u
-      LEFT JOIN user_roles ur ON ur.user_id = u.id
-      LEFT JOIN roles r ON r.id = ur.role_id
-      WHERE u.id = ? AND u.is_active = 1
-      GROUP BY u.id
-      LIMIT 1
-    """, [userId]);
-    if (rows.isEmpty) return null;
-    final stored = rows.first['pin_hash'] as String? ?? '';
-    if (!PinHasher.verify(pin, stored)) return null;
-    return rows.first;
-  }
 
   Future<void> active(String branchId,String userId,bool enabled) async {
     final now=DateTime.now().toUtc().toIso8601String();
