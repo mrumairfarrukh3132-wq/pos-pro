@@ -365,7 +365,7 @@ class QrOrderingService {
     var printWarnings = const <String>[];
     if (orderNo != 0) {
       try {
-        printWarnings = await PrinterAutoPrintService(database).printAfterOrder(orderId);
+        printWarnings = await PrinterAutoPrintService(database).printAfterOrder(branchId, orderNo);
       } catch (_) {
         printWarnings = const ['KOT printer unavailable'];
       }
