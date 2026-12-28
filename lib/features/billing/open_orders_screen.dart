@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
+import '../../core/domain/money.dart';
 import '../../core/widgets/pos_navigation.dart';
 import '../../core/widgets/pos_motion.dart';
 import '../settings/restaurant_profile_provider.dart';
@@ -231,11 +232,23 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
       );
       return;
     }
-    final parsed = double.tryParse(amount.text.trim());
-    final discountValue = double.tryParse(discount.text.trim()) ?? 0;
+    int parsedMinor;
+    int discountMinor;
+    try {
+      parsedMinor = Money.parseMinorUnits(amount.text);
+      discountMinor = discount.text.trim().isEmpty
+          ? 0 : Money.parseMinorUnits(discount.text);
+    } catch (_) {
+      amount.dispose();
+      discount.dispose();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Amount 2 decimal places tak valid enter karein.')),
+      );
+      return;
+    }
     amount.dispose();
     discount.dispose();
-    if (parsed == null || parsed <= 0) {
+    if (parsedMinor <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Valid payment amount enter karein.')),
       );
@@ -248,8 +261,8 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         orderId: order['id'] as String,
         shiftId: _shiftId!,
         userId: userId,
-        payments: [(method: method, amountMinor: (parsed * 100).round())],
-        discountMinor: (discountValue * 100).round(),
+        payments: [(method: method, amountMinor: parsedMinor)],
+        discountMinor: discountMinor,
       );
       final printWarnings = <String>[];
       try {
