@@ -54,7 +54,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
       final tables = await db.raw.rawQuery('''
         SELECT t.id,t.name,t.capacity,t.status,h.name AS hall_name
         FROM dining_tables t JOIN halls h ON h.id=t.hall_id
-        WHERE h.branch_id=? AND t.status!='cleaning'
+        WHERE h.branch_id=? AND t.is_active=1 AND t.status!='cleaning'
         ORDER BY h.sort_order,t.name
       ''', [profile.branchId]);
       if (!mounted) return;
