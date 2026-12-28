@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/database/database_provider.dart';
+import '../settings/restaurant_profile_provider.dart';
 import 'session_store.dart';
 
 class AppEntryScreen extends ConsumerStatefulWidget {
@@ -26,13 +27,14 @@ class _AppEntryScreenState extends ConsumerState<AppEntryScreen> {
         context.go('/login');
         return;
       }
+      final profile = await ref.read(restaurantProfileProvider.future);
       final db = await ref.read(posDatabaseProvider.future);
       final rows = await db.raw.rawQuery('''
         SELECT u.id, GROUP_CONCAT(r.name, ', ') AS roles
         FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id
         LEFT JOIN roles r ON r.id=ur.role_id
-        WHERE u.id=? AND u.is_active=1 GROUP BY u.id LIMIT 1
-      ''', [userId]);
+        WHERE u.id=? AND u.branch_id=? AND u.is_active=1 GROUP BY u.id LIMIT 1
+      ''', [userId, profile.branchId]);
       if (!mounted) return;
       if (rows.isEmpty) {
         await PosSessionStore.signOut();
