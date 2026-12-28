@@ -12,6 +12,8 @@ class MenuCatalogGrid extends StatelessWidget {
     required this.priceFor,
     required this.onItemTap,
     required this.formatPrice,
+    this.tileScale = 1,
+    this.itemOrder = const [],
   });
 
   final List<MenuCategory> categories;
@@ -19,13 +21,29 @@ class MenuCatalogGrid extends StatelessWidget {
   final int Function(MenuItem item) priceFor;
   final ValueChanged<MenuItem> onItemTap;
   final String Function(int minor) formatPrice;
+  final double tileScale;
+  final List<String> itemOrder;
+
 
   @override
   Widget build(BuildContext context) {
     final groups = categories.where((category) =>
       items.any((item) => item.categoryId == category.id)).toList();
+    final entries = <({String key, bool group, int index})>[];
+    for (var i = 0; i < groups.length; i++) { entries.add((key: 'category:${groups[i].id}', group: true, index: i)); }
+    for (var i = 0; i < items.length; i++) { entries.add((key: 'item:${items[i].id}', group: false, index: i)); }
+    if (itemOrder.isNotEmpty) {
+      entries.sort((a, b) {
+        final ai = itemOrder.indexOf(a.key), bi = itemOrder.indexOf(b.key);
+        if (ai < 0 && bi < 0) return 0;
+        if (ai < 0) return 1;
+        if (bi < 0) return -1;
+        return ai.compareTo(bi);
+      });
+    }
     final width = MediaQuery.sizeOf(context).width;
-    final columns = width < 500 ? 2 : width < 850 ? 3 : width < 1200 ? 4 : 5;
+    final baseColumns = width < 500 ? 2 : width < 850 ? 3 : width < 1200 ? 4 : 5;
+    final columns = (baseColumns / tileScale).round().clamp(1, 7);
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -34,10 +52,11 @@ class MenuCatalogGrid extends StatelessWidget {
         mainAxisSpacing: 9,
         childAspectRatio: 1.12,
       ),
-      itemCount: groups.length + items.length,
+      itemCount: entries.length,
       itemBuilder: (context, index) {
-        if (index < groups.length) {
-          final group = groups[index];
+        final entry = entries[index];
+        if (entry.group) {
+          final group = groups[entry.index];
           final count = items.where((item) => item.categoryId == group.id).length;
           return _GroupTile(
             name: group.name,
@@ -45,7 +64,7 @@ class MenuCatalogGrid extends StatelessWidget {
             onTap: () => _openGroup(context, group),
           );
         }
-        final item = items[index - groups.length];
+        final item = items[entry.index];
         return _ItemTile(
           item: item,
           priceText: formatPrice(priceFor(item)),
@@ -64,7 +83,8 @@ class MenuCatalogGrid extends StatelessWidget {
       showDragHandle: true,
       useSafeArea: true,
       builder: (sheetContext) {
-        final columns = width < 500 ? 2 : width < 850 ? 3 : 4;
+        final baseColumns = width < 500 ? 2 : width < 850 ? 3 : 4;
+        final columns = (baseColumns / tileScale).round().clamp(1, 7);
         return SizedBox(
           height: MediaQuery.sizeOf(sheetContext).height * .72,
           child: Column(children: [
