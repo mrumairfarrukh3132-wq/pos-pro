@@ -56,8 +56,8 @@ class InventoryRepository {
   }
 
   Future<void> saveIngredient({String? id, required String branchId, required String name,
-    await _requireActiveBranch(branchId);
     required String unit, required int reorderLevelMilli}) async {
+    await _requireActiveBranch(branchId);
     final clean = name.trim();
     final cleanUnit = unit.trim();
     if (clean.isEmpty || cleanUnit.isEmpty) throw ArgumentError('Ingredient name aur unit zaroori hain.');
@@ -127,8 +127,8 @@ class InventoryRepository {
   }
 
   Future<void> saveSupplier({String? id, required String branchId, required String name,
-    await _requireActiveBranch(branchId);
     String phone = '', String notes = ''}) async {
+    await _requireActiveBranch(branchId);
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Supplier name zaroori hai.');
     final supplierId = id ?? _uuid.v4();
@@ -151,8 +151,8 @@ class InventoryRepository {
   }
 
   Future<void> receivePurchase({required String branchId, String? supplierId,
-    await _requireActiveBranch(branchId);
     required List<({String ingredientId, int quantityMilli, int unitCostMinor})> lines}) async {
+    await _requireActiveBranch(branchId);
     if (lines.isEmpty) throw ArgumentError('Purchase mein kam az kam aik item add karein.');
     if (lines.any((line) => line.quantityMilli <= 0 ||
         line.quantityMilli > 1000000000000 ||
@@ -293,10 +293,13 @@ class InventoryRepository {
   }
 
   Future<void> addExpense({required String branchId, required int amountMinor,
-    await _requireActiveBranch(branchId);
     required String paymentMethod, required String description, String? categoryId, String? shiftId}) async {
+    await _requireActiveBranch(branchId);
     if (amountMinor <= 0 || amountMinor > 9000000000000000) throw ArgumentError('Expense amount valid nahi.');
-    if (paymentMethod.trim().isEmpty || description.trim().isEmpty) throw ArgumentError('Payment method aur description zaroori hain.');
+    if (!const {'cash', 'card', 'bank', 'other'}.contains(paymentMethod.trim().toLowerCase()) ||
+        description.trim().isEmpty) {
+      throw ArgumentError('Payment method aur description valid hone chahiye.');
+    }
     await database.transaction((txn) async {
       if (categoryId != null) {
         final categories = await txn.query('expense_categories', where: 'id = ? AND branch_id = ?',
@@ -319,7 +322,11 @@ class InventoryRepository {
           WHERE d.branch_id = ? AND d.is_active = 1 AND s.status = 'open'
           ORDER BY s.opened_at DESC LIMIT 1
         """, [branchId]);
-        if (openShifts.isNotEmpty) effectiveShiftId = openShifts.first['id'] as String;
+        if (openShifts.isNotEmpty) {
+          effectiveShiftId = openShifts.first['id'] as String;
+        } else {
+          throw StateError('Cash expense record karne ke liye active cashier shift open karein.');
+        }
       }
       final expenseId = _uuid.v4();
       final now = DateTime.now().toUtc().toIso8601String();
