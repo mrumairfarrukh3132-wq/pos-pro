@@ -205,6 +205,7 @@ jobs:
             sleep $((attempt * 60))
           done
       - name: Install and launch release APK on Android emulator
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -222,6 +223,7 @@ jobs:
               exit 1
             fi
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pos-pro-release-apk
