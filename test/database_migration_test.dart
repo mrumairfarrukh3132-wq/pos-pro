@@ -25,7 +25,8 @@ void main() {
       await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY, branch_id TEXT, order_no INTEGER)');
       await db.execute('CREATE TABLE order_items (id TEXT PRIMARY KEY, order_id TEXT)');
       await db.execute('CREATE TABLE bills (id TEXT PRIMARY KEY, order_id TEXT)');
-      await db.execute('CREATE TABLE users (id TEXT PRIMARY KEY, branch_id TEXT, display_name TEXT NOT NULL, pin_hash TEXT, password_hash TEXT, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)');\n      await db.execute('CREATE TABLE sync_inbox (id TEXT PRIMARY KEY, event_uuid TEXT, source_device_id TEXT, received_at TEXT, result TEXT)');
+      await db.execute('CREATE TABLE users (id TEXT PRIMARY KEY, branch_id TEXT, display_name TEXT NOT NULL, pin_hash TEXT, password_hash TEXT, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)');
+      await db.execute('CREATE TABLE sync_inbox (id TEXT PRIMARY KEY, event_uuid TEXT, source_device_id TEXT, received_at TEXT, result TEXT)');
       await db.execute("INSERT INTO orders (id, branch_id, order_no) VALUES ('order-1', 'branch-1', 1)");
       await db.execute("INSERT INTO bills (id, order_id) VALUES ('bill-1', 'order-1')");
     });
@@ -33,11 +34,13 @@ void main() {
     final menuColumns = (await db.rawQuery('PRAGMA table_info(menu_items)')).map((r) => r['name']).toSet();
     final kitchenColumns = (await db.rawQuery('PRAGMA table_info(kitchen_departments)')).map((r) => r['name']).toSet();
     final orderColumns = (await db.rawQuery('PRAGMA table_info(orders)')).map((r) => r['name']).toSet();
-    final userColumns = (await db.rawQuery('PRAGMA table_info(users)')).map((r) => r['name']).toSet();\n    final itemColumns = (await db.rawQuery('PRAGMA table_info(order_items)')).map((r) => r['name']).toSet();
+    final userColumns = (await db.rawQuery('PRAGMA table_info(users)')).map((r) => r['name']).toSet();
+    final itemColumns = (await db.rawQuery('PRAGMA table_info(order_items)')).map((r) => r['name']).toSet();
     final inboxColumns = (await db.rawQuery('PRAGMA table_info(sync_inbox)')).map((r) => r['name']).toSet();
     final profiles = await db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='printer_profiles'");
     final billOrders = await db.query('bill_orders');
-    expect(userColumns, contains('username'));\n    expect(menuColumns, containsAll(['kitchen_department_id', 'prep_time_minutes']));
+    expect(userColumns, contains('username'));
+    expect(menuColumns, containsAll(['kitchen_department_id', 'prep_time_minutes']));
     expect(kitchenColumns, contains('printer_profile_id'));
     expect(orderColumns, contains('source'));
     expect(itemColumns, contains('prep_time_minutes'));
