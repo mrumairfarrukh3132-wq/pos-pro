@@ -78,17 +78,37 @@ class SecurityRepository {
       if (activeUsers.isEmpty) {
         final ownerRole = await txn.query('roles', where: 'name=?', whereArgs: ['Owner'], limit: 1);
         if (ownerRole.isEmpty) throw StateError('Owner role initialize nahi ho saka.');
-        final ownerId = _uuid.v4();
-        await txn.insert('users', {
-          'id': ownerId, 'branch_id': branchId, 'display_name': 'Owner',
-          'username': 'owner', 'pin_hash': _hash('12345678'),
-          'is_active': 1, 'created_at': DateTime.now().toUtc().toIso8601String(),
-        });
-        await txn.insert('user_roles', {'user_id': ownerId, 'role_id': ownerRole.first['id']});
+        final existingOwner = await txn.query(
+          'users',
+          columns: ['id'],
+          where: "branch_id=? AND lower(username)='owner'",
+          whereArgs: [branchId],
+          limit: 1,
+        );
+        final ownerId = existingOwner.isEmpty
+            ? _uuid.v4()
+            : existingOwner.first['id']! as String;
+        if (existingOwner.isEmpty) {
+          await txn.insert('users', {
+            'id': ownerId, 'branch_id': branchId, 'display_name': 'Owner',
+            'username': 'owner', 'pin_hash': _hash('12345678'),
+            'is_active': 1, 'created_at': DateTime.now().toUtc().toIso8601String(),
+          });
+        } else {
+          await txn.update('users', {'is_active': 1},
+            where: 'id=? AND branch_id=?', whereArgs: [ownerId, branchId]);
+        }
+        await txn.insert('user_roles', {
+          'user_id': ownerId, 'role_id': ownerRole.first['id'],
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
         await txn.insert('audit_logs', {
           'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': ownerId,
-          'action': 'bootstrap_owner_created', 'entity_type': 'user', 'entity_id': ownerId,
-          'reason': 'First-run owner created; change default password immediately',
+          'action': existingOwner.isEmpty
+              ? 'bootstrap_owner_created' : 'bootstrap_owner_reactivated',
+          'entity_type': 'user', 'entity_id': ownerId,
+          'reason': existingOwner.isEmpty
+              ? 'First-run owner created; change default password immediately'
+              : 'Owner recovery: no active staff accounts remained',
           'created_at': DateTime.now().toUtc().toIso8601String(),
         });
       }
@@ -192,9 +212,24 @@ class SecurityRepository {
     await database.transaction((txn) async {
       final rows=await txn.query('users',where:'id=? AND branch_id=?',whereArgs:[userId,branchId],limit:1);
       if(rows.isEmpty)throw StateError('Staff account nahi mila.');
-      if((rows.first['display_name']=='Owner')&&!enabled){
-        final count=await txn.rawQuery("""SELECT COUNT(*) AS n FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.branch_id=? AND u.is_active=1 AND r.name='Owner'""",[branchId]);
-        if((count.first['n'] as int)<=1)throw StateError('Aakhri active Owner deactivate nahi ho sakta.');
+      if (!enabled) {
+        final isOwner = await txn.rawQuery("""
+          SELECT 1 FROM user_roles ur
+          JOIN roles r ON r.id=ur.role_id
+          WHERE ur.user_id=? AND r.name='Owner' LIMIT 1
+        """, [userId]);
+        if (isOwner.isNotEmpty) {
+          final count = await txn.rawQuery("""
+            SELECT COUNT(DISTINCT u.id) AS n
+            FROM users u
+            JOIN user_roles ur ON ur.user_id=u.id
+            JOIN roles r ON r.id=ur.role_id
+            WHERE u.branch_id=? AND u.is_active=1 AND r.name='Owner'
+          """, [branchId]);
+          if ((count.first['n'] as int) <= 1) {
+            throw StateError('Aakhri active Owner deactivate nahi ho sakta.');
+          }
+        }
       }
       await txn.update('users',{'is_active':enabled?1:0},where:'id=?',whereArgs:[userId]);
       await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':enabled?'staff_activated':'staff_deactivated','entity_type':'user','entity_id':userId,'reason':'Staff status changed','created_at':now});
