@@ -16,7 +16,7 @@
 
 ## Data deliberately not synced as ordinary events
 
-- Staff user records, password/PIN hashes, roles, permissions and audit records are intentionally excluded from device-to-device event sync. Staff accounts remain local to each installation.
+- Staff user records, password/PIN hashes, roles, permissions, audit records, cash shifts and cash-drawer session transactions are intentionally excluded from device-to-device event sync. Staff accounts and shift sessions remain local to each installation.
 - Local file assets referenced by a menu image path, receipt path or logo path are not uploaded by the row sync. The database metadata syncs; those files remain device-local.
 - New branch provisioning still follows the existing owner-approved pairing workflow; this change synchronizes data for an already paired branch.
 
