@@ -6,32 +6,46 @@ import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
 
 class PinHasher {
-  static String hash(String pin) {
-    final salt = const Uuid().v4().replaceAll('-', '');
+  static const int _legacyIterations = 12000;
+  static const int _currentIterations = 120000;
+
+  static Uint8List _derive(String pin, String salt, int iterations) {
     var bytes = utf8.encode('$salt:$pin');
     final key = utf8.encode(salt);
-    for (var i = 0; i < 12000; i++) {
+    for (var i = 0; i < iterations; i++) {
       bytes = Uint8List.fromList(Hmac(sha256, key).convert(bytes).bytes);
     }
-    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    return '$salt:$hex';
+    return bytes;
   }
+
+  static String hash(String pin) {
+    final salt = const Uuid().v4().replaceAll('-', '');
+    final bytes = _derive(pin, salt, _currentIterations);
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return 'v2:$salt:$hex';
+  }
+
+  static bool needsUpgrade(String stored) => !stored.startsWith('v2:');
 
   static bool verify(String pin, String stored) {
     final parts = stored.split(':');
-    if (parts.length != 2 || parts[0].isEmpty ||
-        !RegExp(r'^[0-9a-f]{64}$').hasMatch(parts[1])) {
+    final isCurrent = parts.length == 3 && parts[0] == 'v2';
+    final isLegacy = parts.length == 2;
+    if (!isCurrent && !isLegacy) return false;
+    final salt = isCurrent ? parts[1] : parts[0];
+    final expected = isCurrent ? parts[2] : parts[1];
+    if (salt.isEmpty || !RegExp(r'^[0-9a-f]{64}$').hasMatch(expected)) {
       return false;
     }
-    var bytes = utf8.encode('${parts[0]}:$pin');
-    final key = utf8.encode(parts[0]);
-    for (var i = 0; i < 12000; i++) {
-      bytes = Uint8List.fromList(Hmac(sha256, key).convert(bytes).bytes);
-    }
-    final value = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    var diff = value.length ^ parts[1].length;
+    final actual = _derive(
+      pin,
+      salt,
+      isCurrent ? _currentIterations : _legacyIterations,
+    );
+    final value = actual.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    var diff = value.length ^ expected.length;
     for (var i = 0; i < value.length; i++) {
-      diff |= value.codeUnitAt(i) ^ parts[1].codeUnitAt(i);
+      diff |= value.codeUnitAt(i) ^ expected.codeUnitAt(i);
     }
     return diff == 0;
   }
@@ -204,6 +218,14 @@ class SecurityRepository {
     if (rows.isEmpty) return null;
     final stored = rows.first['pin_hash'] as String? ?? '';
     if (!PinHasher.verify(pin, stored)) return null;
+    if (PinHasher.needsUpgrade(stored)) {
+      await database.raw.update(
+        'users',
+        {'pin_hash': PinHasher.hash(pin)},
+        where: 'id = ? AND branch_id = ? AND pin_hash = ?',
+        whereArgs: [rows.first['id'], branchId, stored],
+      );
+    }
     return rows.first;
   }
 
