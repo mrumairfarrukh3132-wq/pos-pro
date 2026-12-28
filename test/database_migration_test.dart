@@ -17,7 +17,7 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
-  test('upgrades schema v1 through latest v9 and preserves bill links', () async {
+  test('upgrades schema v1 through latest v10 and preserves bill links', () async {
     final db = await openDatabase('${temp.path}/legacy.db', version: 1, onCreate: (db, version) async {
       await db.execute('CREATE TABLE branches (id TEXT PRIMARY KEY)');
       await db.execute('CREATE TABLE halls (id TEXT PRIMARY KEY, branch_id TEXT, name TEXT, sort_order INTEGER DEFAULT 0)');

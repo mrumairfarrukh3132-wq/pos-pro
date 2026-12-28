@@ -15,7 +15,7 @@ class PosDatabase {
   String get path => _db.path;
   bool _closed = false;
 
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 10;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
