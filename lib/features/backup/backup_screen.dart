@@ -252,7 +252,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Icon(Icons.shield_outlined, size: 38),
                 const SizedBox(height: 10),
-                Text('Your restaurant data stays on this device',
+                Text('Keep a safe copy of your restaurant data',
                   style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 8),
                 const Text(
@@ -270,7 +270,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 children: [
                   Text('Owner cloud backup', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 6),
-                  const Text('Complete SQLite database encrypted transport ke sath Firestore par chunks mein save hoti hai. Sirf registered cloud owner backup bana aur restore kar sakta hai.'),
+                  const Text('Complete SQLite database Firestore par chunks mein save hoti hai. Connection transit mein encrypted hota hai, lekin POS PRO backup file ko alag se encrypt nahi karta; is mein local staff password/PIN hashes bhi shamil hain. Sirf registered cloud owner backup bana aur restore kar sakta hai. Cloud owner account aur Firebase project access secure rakhein.'),
                   const SizedBox(height: 10),
                   FilledButton.icon(
                     onPressed: _busy ? null : _createCloudBackup,
