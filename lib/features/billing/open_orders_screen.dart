@@ -73,25 +73,36 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
           GROUP_CONCAT(o.order_no, ', ') AS order_numbers,
           MAX(CASE WHEN o.source='qr' THEN 1 ELSE 0 END) AS has_qr,
           MAX((SELECT b.bill_no FROM bills b JOIN bill_orders bo ON bo.bill_id=b.id WHERE bo.order_id=o.id ORDER BY b.created_at DESC LIMIT 1)) AS bill_no,
-          (SELECT GROUP_CONCAT(oi.item_name_snapshot || ' × ' || CAST(oi.qty_milli / 1000 AS TEXT), ', ')
+          (SELECT GROUP_CONCAT(oi.item_name_snapshot || ' × ' || CAST(oi.qty_milli / 1000.0 AS TEXT), ', ')
             FROM order_items oi JOIN orders oo ON oo.id=oi.order_id
             WHERE oo.branch_id=o.branch_id AND oo.status='open'
               AND ((o.table_id IS NOT NULL AND oo.table_id=o.table_id)
                 OR (o.table_id IS NULL AND oo.id=o.id))) AS item_summary,
-          SUM((SELECT COALESCE(SUM((oi.unit_price_minor * oi.qty_milli) / 1000),0)
-            FROM order_items oi WHERE oi.order_id=o.id))
-          - COALESCE((SELECT SUM(b.discount_minor) FROM bills b WHERE b.id IN (
-            SELECT DISTINCT bo.bill_id FROM bill_orders bo
-            JOIN orders o2 ON o2.id=bo.order_id
+          COALESCE((SELECT SUM(b.total_minor) FROM bills b
+            WHERE b.id IN (
+              SELECT DISTINCT bo.bill_id FROM bill_orders bo
+              JOIN orders o2 ON o2.id=bo.order_id
+              WHERE o2.branch_id=o.branch_id AND o2.status='open'
+                AND ((o.table_id IS NOT NULL AND o2.table_id=o.table_id)
+                  OR (o.table_id IS NULL AND o2.id=o.id))
+            )),0)
+          + COALESCE((SELECT SUM(
+              (oi.unit_price_minor * oi.qty_milli) / 1000
+              - oi.discount_minor + oi.tax_minor
+            )
+            FROM order_items oi
+            JOIN orders o2 ON o2.id=oi.order_id
             WHERE o2.branch_id=o.branch_id AND o2.status='open'
+              AND NOT EXISTS (
+                SELECT 1 FROM bill_orders bo WHERE bo.order_id=o2.id
+              )
               AND ((o.table_id IS NOT NULL AND o2.table_id=o.table_id)
                 OR (o.table_id IS NULL AND o2.id=o.id))
-          )),0) AS total_minor,
+          ),0) AS total_minor,
           COALESCE((SELECT SUM(p.amount_minor) FROM payments p
-            JOIN bills b ON b.id=p.bill_id
-            JOIN bill_orders bo ON bo.bill_id=b.id
-            WHERE bo.order_id IN (
-              SELECT o2.id FROM orders o2
+            WHERE p.bill_id IN (
+              SELECT DISTINCT bo.bill_id FROM bill_orders bo
+              JOIN orders o2 ON o2.id=bo.order_id
               WHERE o2.branch_id=o.branch_id AND o2.status='open'
                 AND ((o.table_id IS NOT NULL AND o2.table_id=o.table_id)
                   OR (o.table_id IS NULL AND o2.id=o.id))
