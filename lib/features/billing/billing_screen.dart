@@ -253,7 +253,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 return _layout.billPosition == 'left'
                   ? Row(children: [bill, const SizedBox(width: 10), Expanded(child: orderedCatalog)])
                   : _layout.billPosition == 'top'
-                    ? Column(children: [SizedBox(height: _layout.billExtent.clamp(220, 340), child: _cartPanel()), Expanded(child: orderedCatalog)])
+                    ? Column(children: [SizedBox(height: _layout.billExtent.clamp(220, 340).toDouble(), child: _cartPanel()), Expanded(child: orderedCatalog)])
                     : _layout.billPosition == 'bottom'
                       ? Column(children: [Expanded(child: orderedCatalog), SizedBox(height: _layout.billExtent.clamp(220, 340), child: _cartPanel())])
                       : Row(children: [Expanded(child: orderedCatalog), const SizedBox(width: 10), bill]);

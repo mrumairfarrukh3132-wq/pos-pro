@@ -19,9 +19,9 @@ class BillingLayoutSettings {
   factory BillingLayoutSettings.fromMap(Map<String, dynamic> map) {
     final position = map['billPosition'] as String? ?? 'right';
     return BillingLayoutSettings(
-      tileScale: ((map['tileScale'] as num?)?.toDouble() ?? 1).clamp(.75, 1.5),
+      tileScale: ((map['tileScale'] as num?)?.toDouble() ?? 1).clamp(.75, 1.5).toDouble(),
       billPosition: const ['right','left','top','bottom'].contains(position) ? position : 'right',
-      billExtent: ((map['billExtent'] as num?)?.toDouble() ?? 320).clamp(220, 520),
+      billExtent: ((map['billExtent'] as num?)?.toDouble() ?? 320).clamp(220, 520).toDouble(),
       itemOrder: (map['itemOrder'] as List<dynamic>? ?? []).whereType<String>().toList(),
     );
   }

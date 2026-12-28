@@ -43,7 +43,7 @@ class MenuCatalogGrid extends StatelessWidget {
     }
     final width = MediaQuery.sizeOf(context).width;
     final baseColumns = width < 500 ? 2 : width < 850 ? 3 : width < 1200 ? 4 : 5;
-    final columns = (baseColumns / tileScale).round().clamp(1, 7);
+    final columns = (baseColumns / tileScale).round().clamp(1, 7).toInt();
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
