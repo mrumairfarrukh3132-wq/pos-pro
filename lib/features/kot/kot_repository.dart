@@ -1,4 +1,5 @@
 import '../../core/database/pos_database.dart';
+import '../../core/database/active_branch.dart';
 import '../sync/sync_outbox.dart';
 import '../security/session_store.dart';
 
@@ -7,6 +8,7 @@ class KotRepository {
   final PosDatabase database;
 
   Future<List<Map<String, Object?>>> loadActiveTickets() async {
+    final branchId = await ActiveBranch.resolve(database);
     final tickets = await database.raw.rawQuery('''
       SELECT k.id, k.ticket_no, k.status, k.created_at, k.sent_at,
         o.order_no, o.order_type, o.opened_at AS order_opened_at, t.name AS table_name,
@@ -18,9 +20,9 @@ class KotRepository {
       LEFT JOIN order_takers ot ON ot.id = o.order_taker_id
       LEFT JOIN users u ON u.id = o.created_by
       LEFT JOIN kitchen_departments d ON d.id = k.department_id
-      WHERE k.status NOT IN ('served', 'cancelled')
+      WHERE o.branch_id = ? AND k.status NOT IN ('served', 'cancelled')
       ORDER BY k.created_at ASC
-    ''');
+    ''', [branchId]);
     final result = <Map<String, Object?>>[];
     for (final ticket in tickets) {
       final items = await database.raw.rawQuery('''
@@ -38,6 +40,7 @@ class KotRepository {
   }
 
   Future<void> updateTicketStatus(String ticketId, String status) async {
+    final branchId = await ActiveBranch.resolve(database);
     final userId = await PosSessionStore.userId();
     if (userId == null) throw StateError('Kitchen login session expire ho gaya.');
     final permission = await database.raw.rawQuery("""
@@ -45,11 +48,14 @@ class KotRepository {
       JOIN role_permissions rp ON rp.role_id=ur.role_id
       JOIN permissions p ON p.id=rp.permission_id
       JOIN users u ON u.id=ur.user_id
-      WHERE ur.user_id=? AND u.is_active=1 AND p.code='kot.manage' LIMIT 1
-    """, [userId]);
+      WHERE ur.user_id=? AND u.branch_id=? AND u.is_active=1 AND p.code='kot.manage' LIMIT 1
+    """, [userId, branchId]);
     if (permission.isEmpty) throw StateError('Sirf authorized kitchen staff KOT status update kar sakta hai.');
-    final currentRows = await database.raw.query(
-      'kot_tickets', columns: ['status'], where: 'id = ?', whereArgs: [ticketId], limit: 1);
+    final currentRows = await database.raw.rawQuery("""
+      SELECT k.status FROM kot_tickets k
+      JOIN orders o ON o.id = k.order_id
+      WHERE k.id = ? AND o.branch_id = ? LIMIT 1
+    """, [ticketId, branchId]);
     if (currentRows.isEmpty) throw StateError('Kitchen ticket not found.');
     final current = currentRows.first['status'] as String;
     final next = switch (current) {
