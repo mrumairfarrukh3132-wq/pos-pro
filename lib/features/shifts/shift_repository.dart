@@ -45,13 +45,19 @@ class ShiftRepository {
     required int openingCashMinor,
   }) async {
     final username = cashierUsername.trim().toLowerCase();
-    if (!RegExp(r'^[a-z0-9._-]{3,32}
+    if (username.length < 3 || username.length > 32 ||
+        !username.codeUnits.every((unit) =>
+            (unit >= 97 && unit <= 122) ||
+            (unit >= 48 && unit <= 57) ||
+            unit == 46 || unit == 95 || unit == 45)) {
+      throw ArgumentError('Cashier username 3–32 characters ka hona chahiye.');
+    }
     if (openingCashMinor < 0) throw ArgumentError('Opening cash negative nahi ho sakta.');
     if (cashierPassword.length < 8 || cashierPassword.length > 64) {
       throw ArgumentError('Password 8 se 64 characters ka hona chahiye.');
     }
     if (cashierPassword != confirmPassword) {
-      throw ArgumentError('PIN aur confirmation match nahi karte.');
+      throw ArgumentError('Password aur confirmation match nahi karte.');
     }
     await database.transaction((txn) async {
       final drawers = await txn.query(
