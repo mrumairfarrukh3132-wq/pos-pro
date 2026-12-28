@@ -1,13 +1,100 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Anonymous Firebase identity is per installation, not a staff identity.
-    // Shared branch replication must wait for a secure device-pairing protocol.
-    match /devices/{deviceUid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == deviceUid;
+    function signedIn() { return request.auth != null; }
+    function businessDoc(businessId) {
+      return /databases/$(database)/documents/businesses/$(businessId);
     }
-    match /{document=**} {
-      allow read, write: if false;
+    function memberDoc(businessId, uid) {
+      return /databases/$(database)/documents/businesses/$(businessId)/members/$(uid);
+    }
+    function isOwner(businessId) {
+      return signedIn()
+        && exists(businessDoc(businessId))
+        && get(businessDoc(businessId)).data.ownerUid == request.auth.uid;
+    }
+    function isOwnerAfter(businessId) {
+      return signedIn()
+        && getAfter(businessDoc(businessId)).data.ownerUid == request.auth.uid;
+    }
+    function isMember(businessId, branchId) {
+      return signedIn()
+        && exists(memberDoc(businessId, request.auth.uid))
+        && get(memberDoc(businessId, request.auth.uid)).data.branchIds is list
+        && get(memberDoc(businessId, request.auth.uid)).data.branchIds.hasAny([branchId]);
+    }
+
+    match /businesses/{businessId} {
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.schemaVersion == 1;
+      allow read: if signedIn() && (
+        !exists(businessDoc(businessId))
+        || resource.data.ownerUid == request.auth.uid
+        || exists(memberDoc(businessId, request.auth.uid))
+      );
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow get: if signedIn() && (uid == request.auth.uid || isOwner(businessId));
+        allow list: if isOwner(businessId);
+        allow create, update: if isOwnerAfter(businessId)
+          && request.resource.data.uid == uid
+          && request.resource.data.branchIds is list
+          && request.resource.data.role in ['owner', 'pos', 'kitchen', 'display'];
+        allow delete: if isOwner(businessId) && uid != request.auth.uid;
+      }
+
+      match /branches/{branchId} {
+        allow read: if isOwner(businessId) || isMember(businessId, branchId);
+        allow create, update: if isOwnerAfter(businessId);
+        allow delete: if false;
+
+        match /pairingInvites/{inviteId} {
+          allow create: if isOwner(businessId)
+            && request.resource.data.ownerUid == request.auth.uid
+            && request.resource.data.branchId == branchId
+            && request.resource.data.status == 'open'
+            && request.resource.data.expiresAt > request.time;
+          allow get: if signedIn()
+            && resource.data.status == 'open'
+            && resource.data.expiresAt > request.time;
+          allow list: if isOwner(businessId);
+          allow update, delete: if isOwner(businessId);
+        }
+
+        match /pairingRequests/{uid} {
+          allow create: if signedIn()
+            && uid == request.auth.uid
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.status == 'pending'
+            && request.resource.data.requestedRole in ['pos', 'kitchen', 'display']
+            && exists(/databases/$(database)/documents/businesses/$(businessId)/branches/$(branchId)/pairingInvites/$(request.resource.data.inviteId))
+            && get(/databases/$(database)/documents/businesses/$(businessId)/branches/$(branchId)/pairingInvites/$(request.resource.data.inviteId)).data.status == 'open'
+            && get(/databases/$(database)/documents/businesses/$(businessId)/branches/$(branchId)/pairingInvites/$(request.resource.data.inviteId)).data.expiresAt > request.time;
+          allow get, list: if isOwner(businessId);
+          allow update, delete: if isOwner(businessId);
+        }
+
+        match /events/{eventId} {
+          allow read: if isOwner(businessId) || isMember(businessId, branchId);
+          allow create: if isMember(businessId, branchId)
+            && request.resource.data.eventUuid == eventId
+            && request.resource.data.branchId == branchId
+            && request.resource.data.sourceDeviceUid == request.auth.uid
+            && request.resource.data.publishedAt == request.time
+            && request.resource.data.payloadJson is string
+            && request.resource.data.payloadJson.size() <= 131072;
+          allow update: if isMember(businessId, branchId)
+            && resource.data.sourceDeviceUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publishedAt'])
+            && request.resource.data.publishedAt == request.time;
+          allow delete: if false;
+        }
+      }
     }
   }
 }
