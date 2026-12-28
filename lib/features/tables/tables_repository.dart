@@ -1,3 +1,4 @@
+import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
 
@@ -84,7 +85,7 @@ class TablesRepository {
     }
   }
 
-  Future<void> _syncTableSlots(dynamic txn, String hallId, int requestedCount) async {
+  Future<void> _syncTableSlots(Transaction txn, String hallId, int requestedCount) async {
     final rows = await txn.query('dining_tables',
       where: 'hall_id=?', whereArgs: [hallId], orderBy: 'rowid ASC');
     if (requestedCount < rows.length) {
