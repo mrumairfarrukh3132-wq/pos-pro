@@ -154,7 +154,7 @@ class SecurityRepository {
       FROM users u
       LEFT JOIN user_roles ur ON ur.user_id = u.id
       LEFT JOIN roles r ON r.id = ur.role_id
-      WHERE u.id = ? AND u.is_active = 1
+      WHERE lower(u.username) = lower(?) AND u.is_active = 1
       GROUP BY u.id
       LIMIT 1
     """, [username]);
