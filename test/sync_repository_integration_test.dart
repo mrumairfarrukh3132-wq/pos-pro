@@ -29,6 +29,7 @@ void main() {
       await db.execute('CREATE TABLE sync_control (id INTEGER PRIMARY KEY, applying_remote INTEGER NOT NULL DEFAULT 0)');
       await db.insert('sync_control', {'id': 1, 'applying_remote': 0});
       await db.execute('CREATE TABLE categories (id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id), name TEXT NOT NULL)');
+      await db.execute('CREATE TABLE menu_items (id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id), category_id TEXT REFERENCES categories(id), name TEXT NOT NULL)');
       await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id), order_no INTEGER NOT NULL, order_type TEXT NOT NULL, table_id TEXT, customer_id TEXT, order_taker_id TEXT, status TEXT NOT NULL, opened_at TEXT NOT NULL, updated_at TEXT NOT NULL)');
       await db.execute('CREATE TABLE bills (id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id), order_id TEXT NOT NULL REFERENCES orders(id), bill_no INTEGER NOT NULL, subtotal_minor INTEGER NOT NULL, discount_minor INTEGER NOT NULL, tax_minor INTEGER NOT NULL, service_charge_minor INTEGER NOT NULL, total_minor INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, posted_at TEXT)');
       await db.insert('branches', {'id': 'branch-1'});
@@ -161,6 +162,27 @@ void main() {
       throwsA(isA<FormatException>()),
     );
     expect((await raw.query('categories')).single['id'], 'category-2');
+  });
+
+  test('waits for missing synced parent instead of dropping optional relationship', () async {
+    final payload = {
+      'schemaVersion': 1,
+      'branchId': 'branch-1',
+      'tables': {
+        'menu_items': [
+          {'id': 'item-1', 'branch_id': 'branch-1', 'category_id': 'category-later', 'name': 'Tea'},
+        ],
+      },
+    };
+    final accepted = await repository.acceptTransportEvents(
+      'remote-device', 'branch-1', [event('event-parent-wait', payload)],
+    );
+    expect(accepted, isEmpty);
+    expect(await raw.query('menu_items'), isEmpty);
+
+    await raw.insert('categories', {'id': 'category-later', 'branch_id': 'branch-1', 'name': 'Drinks'});
+    await repository.applyPendingEvents('branch-1');
+    expect((await raw.query('menu_items')).single['category_id'], 'category-later');
   });
 
 }
