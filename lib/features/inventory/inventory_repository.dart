@@ -88,8 +88,15 @@ class InventoryRepository {
       if (rows.isEmpty) throw StateError('Ingredient nahi mila.');
       final ingredient = rows.first;
       final branchId = ingredient['branch_id']! as String;
-      final next = (ingredient['current_stock_milli']! as int) + quantityMilli;
-      if (next < 0) throw StateError('Stock available quantity se kam nahi ho sakta.');
+      final nextBig = BigInt.from(ingredient['current_stock_milli']! as int) +
+          BigInt.from(quantityMilli);
+      if (nextBig < BigInt.zero) {
+        throw StateError('Stock available quantity se kam nahi ho sakta.');
+      }
+      if (nextBig > BigInt.from(9000000000000000)) {
+        throw ArgumentError('Stock quantity exceeds the supported range.');
+      }
+      final next = nextBig.toInt();
       await txn.update('ingredients', {'current_stock_milli': next}, where: 'id = ?', whereArgs: [ingredientId]);
       final movementId = _uuid.v4();
       await txn.insert('stock_movements', {'id': movementId, 'ingredient_id': ingredientId,
@@ -126,11 +133,22 @@ class InventoryRepository {
   Future<void> receivePurchase({required String branchId, String? supplierId,
     required List<({String ingredientId, int quantityMilli, int unitCostMinor})> lines}) async {
     if (lines.isEmpty) throw ArgumentError('Purchase mein kam az kam aik item add karein.');
-    if (lines.any((line) => line.quantityMilli <= 0 || line.quantityMilli > 1000000000000 || line.unitCostMinor < 0)) {
+    if (lines.any((line) => line.quantityMilli <= 0 ||
+        line.quantityMilli > 1000000000000 ||
+        line.unitCostMinor < 0 || line.unitCostMinor > 9000000000000000)) {
       throw ArgumentError('Purchase quantity ya cost valid nahi.');
     }
-    final total = lines.fold<int>(0, (sum, line) => sum + (line.quantityMilli * line.unitCostMinor ~/ 1000));
-    if (total <= 0 || total > 9000000000000000) throw ArgumentError('Purchase total valid nahi.');
+    final totalBig = lines.fold<BigInt>(
+      BigInt.zero,
+      (sum, line) => sum +
+          (BigInt.from(line.quantityMilli) * BigInt.from(line.unitCostMinor) ~/
+              BigInt.from(1000)),
+    );
+    if (totalBig <= BigInt.zero ||
+        totalBig > BigInt.from(9000000000000000)) {
+      throw ArgumentError('Purchase total valid nahi.');
+    }
+    final total = totalBig.toInt();
     await database.transaction((txn) async {
       if (supplierId != null) {
         final supplier = await txn.query('suppliers', where: 'id = ? AND branch_id = ?', whereArgs: [supplierId, branchId], limit: 1);
@@ -157,7 +175,11 @@ class InventoryRepository {
         final stockRows = await txn.query('ingredients', columns: ['current_stock_milli'],
           where: 'id = ?', whereArgs: [line.ingredientId], limit: 1);
         final current = stockRows.first['current_stock_milli']! as int;
-        await txn.update('ingredients', {'current_stock_milli': current + line.quantityMilli},
+        final nextStock = BigInt.from(current) + BigInt.from(line.quantityMilli);
+        if (nextStock > BigInt.from(9000000000000000)) {
+          throw ArgumentError('Purchase stock exceeds the supported range.');
+        }
+        await txn.update('ingredients', {'current_stock_milli': nextStock.toInt()},
           where: 'id = ?', whereArgs: [line.ingredientId]);
         await txn.insert('stock_movements', {'id': movementId, 'ingredient_id': line.ingredientId,
           'movement_type': 'purchase', 'quantity_milli': line.quantityMilli, 'unit_cost_minor': line.unitCostMinor,
