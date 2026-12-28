@@ -174,7 +174,7 @@ class SyncRepository {
         if (elsewhere.isNotEmpty) throw StateError('Source device is registered to a different branch.');
         await txn.insert('devices', {
           'id': sourceDeviceId, 'branch_id': branchId,
-          'device_name': 'Paired device ${sourceDeviceId.substring(0, 8)}',
+          'device_name': 'Paired device ${sourceDeviceId.substring(0, sourceDeviceId.length < 8 ? sourceDeviceId.length : 8)}',
           'device_role': 'pos', 'last_seen_at': DateTime.now().toUtc().toIso8601String(),
         });
       }
@@ -311,6 +311,9 @@ class SyncRepository {
       final row = Map<String, Object?>.from(raw['row'] as Map);
       if (!_domainTables.contains(table) || row['id'] is! String) {
         throw const FormatException('Sync deletion table/ID is not allowed.');
+      }
+      if (row['branch_id'] != null && row['branch_id'] != branchId) {
+        throw const FormatException('Cross-branch sync deletion rejected.');
       }
       deletions.add({'table': table, 'row': row});
     }
@@ -512,17 +515,24 @@ class SyncRepository {
       where: 'id = ?', whereArgs: [1]);
   }
 
-  Future<void> resolveConflict(String conflictId, {required bool useRemote}) async {
+  Future<void> resolveConflict(
+    String conflictId, {
+    required String branchId,
+    required bool useRemote,
+  }) async {
     await database.transaction((txn) async {
       final rows = await txn.query('sync_conflicts',
-        where: 'id = ? AND status = ?', whereArgs: [conflictId, 'open'], limit: 1);
-      if (rows.isEmpty) throw StateError('Open conflict nahi mila.');
+        where: "id = ? AND status = ? AND json_extract(remote_payload, '$.branchId') = ?",
+        whereArgs: [conflictId, 'open', branchId], limit: 1);
+      if (rows.isEmpty) throw StateError('Open conflict is not in the active branch.');
       final conflict = rows.first;
       if (useRemote) {
         final payload = jsonDecode(conflict['remote_payload']! as String);
         if (payload is! Map<String, dynamic>) throw const FormatException('Conflict remote payload invalid hai.');
         final targetBranchId = payload['branchId'];
-        if (targetBranchId is! String) throw const FormatException('Conflict branch missing hai.');
+        if (targetBranchId is! String || targetBranchId != branchId) {
+          throw const FormatException('Conflict branch does not match the active branch.');
+        }
         final branchRows = await txn.query('branches', columns: ['id'], where: 'id = ?', whereArgs: [targetBranchId], limit: 1);
         if (branchRows.isEmpty) throw StateError('Conflict branch missing hai.');
         await txn.update('sync_control', {'applying_remote': 1}, where: 'id = ?', whereArgs: [1]);
@@ -539,12 +549,17 @@ class SyncRepository {
     });
   }
 
-  Future<List<Map<String, Object?>>> conflicts() => database.raw.query('sync_conflicts', where: 'status=?', whereArgs: ['open'], orderBy: 'rowid DESC');
+  Future<List<Map<String, Object?>>> conflicts(String branchId) =>
+      database.raw.rawQuery("""
+        SELECT * FROM sync_conflicts
+        WHERE status = ? AND json_extract(remote_payload, '$.branchId') = ?
+        ORDER BY rowid DESC
+      """, ['open', branchId]);
 
   Future<Map<String, int>> summary(String branchId) async {
     final devices = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM devices WHERE branch_id=?', [branchId]);
     final pending = await database.raw.rawQuery('SELECT COUNT(*) AS n FROM sync_outbox o JOIN devices d ON d.id=o.device_id WHERE d.branch_id=? AND o.synced_at IS NULL', [branchId]);
-    final conflicts = await database.raw.rawQuery("SELECT COUNT(*) AS n FROM sync_conflicts WHERE status='open'");
+    final conflicts = await database.raw.rawQuery("SELECT COUNT(*) AS n FROM sync_conflicts WHERE status='open' AND json_extract(remote_payload, '$.branchId')=?", [branchId]);
     return {'devices': devices.first['n']! as int, 'pending': pending.first['n']! as int, 'conflicts': conflicts.first['n']! as int};
   }
 
