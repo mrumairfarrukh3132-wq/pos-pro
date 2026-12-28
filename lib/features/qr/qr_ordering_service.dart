@@ -362,9 +362,14 @@ class QrOrderingService {
       return number;
     });
 
-    final printWarnings = orderNo == 0
-        ? const <String>[]
-        : await PrinterAutoPrintService(database).printAfterOrder(orderId);
+    var printWarnings = const <String>[];
+    if (orderNo != 0) {
+      try {
+        printWarnings = await PrinterAutoPrintService(database).printAfterOrder(orderId);
+      } catch (_) {
+        printWarnings = const ['KOT printer unavailable'];
+      }
+    }
     final printerNotice = printWarnings.isEmpty
         ? ''
         : '<p>Order receive ho gaya hai, lekin KOT printer par print nahi hua. Staff ko inform kar dein.</p>';
