@@ -672,7 +672,7 @@ class BillingRepository {
     return database.raw.rawQuery('''
       SELECT t.id, t.name, h.name AS hall_name, t.capacity
       FROM dining_tables t JOIN halls h ON h.id = t.hall_id
-      WHERE h.branch_id = ? AND t.status != 'cleaning'
+      WHERE h.branch_id = ? AND t.is_active = 1 AND t.status != 'cleaning'
       ORDER BY h.sort_order, t.name
     ''', [branchId]);
   }

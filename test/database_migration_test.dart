@@ -17,9 +17,13 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
-  test('upgrades schema v1 through latest v8 and preserves bill links', () async {
+  test('upgrades schema v1 through latest v9 and preserves bill links', () async {
     final db = await openDatabase('${temp.path}/legacy.db', version: 1, onCreate: (db, version) async {
       await db.execute('CREATE TABLE branches (id TEXT PRIMARY KEY)');
+      await db.execute('CREATE TABLE halls (id TEXT PRIMARY KEY, branch_id TEXT, name TEXT, sort_order INTEGER DEFAULT 0)');
+      await db.execute("CREATE TABLE dining_tables (id TEXT PRIMARY KEY, hall_id TEXT, name TEXT, capacity INTEGER DEFAULT 4, shape TEXT DEFAULT 'rectangle', x REAL DEFAULT 0, y REAL DEFAULT 0, width REAL DEFAULT 100, height REAL DEFAULT 70, rotation REAL DEFAULT 0, status TEXT DEFAULT 'free')");
+      await db.execute("INSERT INTO halls (id, branch_id, name) VALUES ('hall-1','branch-1','Main Hall')");
+      await db.execute("INSERT INTO dining_tables (id,hall_id,name) VALUES ('table-1','hall-1','T1'),('table-2','hall-1','T2')");
       await db.execute('CREATE TABLE kitchen_departments (id TEXT PRIMARY KEY, branch_id TEXT)');
       await db.execute('CREATE TABLE menu_items (id TEXT PRIMARY KEY)');
       await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY, branch_id TEXT, order_no INTEGER, order_taker_id TEXT)');
@@ -34,6 +38,8 @@ void main() {
     await DatabaseMigrations.upgrade(db, 1, DatabaseMigrations.latestVersion);
     final menuColumns = (await db.rawQuery('PRAGMA table_info(menu_items)')).map((r) => r['name']).toSet();
     final kitchenColumns = (await db.rawQuery('PRAGMA table_info(kitchen_departments)')).map((r) => r['name']).toSet();
+    final hallColumns = (await db.rawQuery('PRAGMA table_info(halls)')).map((r) => r['name']).toSet();
+    final tableColumns = (await db.rawQuery('PRAGMA table_info(dining_tables)')).map((r) => r['name']).toSet();
     final orderColumns = (await db.rawQuery('PRAGMA table_info(orders)')).map((r) => r['name']).toSet();
     final userColumns = (await db.rawQuery('PRAGMA table_info(users)')).map((r) => r['name']).toSet();
     final itemColumns = (await db.rawQuery('PRAGMA table_info(order_items)')).map((r) => r['name']).toSet();
@@ -44,6 +50,10 @@ void main() {
     expect(menuColumns, containsAll(['kitchen_department_id', 'prep_time_minutes']));
     expect(kitchenColumns, contains('printer_profile_id'));
     expect(orderColumns, containsAll(['source', 'created_by']));
+    expect(hallColumns, contains('table_count'));
+    expect(tableColumns, contains('is_active'));
+    final hallCount = await db.query('halls', columns: ['table_count'], where: 'id=?', whereArgs: ['hall-1']);
+    expect(hallCount.single['table_count'], 2);
     expect(itemColumns, contains('prep_time_minutes'));
     expect(inboxColumns, containsAll(['payload_json', 'aggregate_type', 'aggregate_id']));
     expect(profiles, hasLength(1));

@@ -15,7 +15,7 @@ class PosDatabase {
   String get path => _db.path;
   bool _closed = false;
 
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
@@ -142,7 +142,8 @@ class PosDatabase {
     )''',
     '''CREATE TABLE halls (
       id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
-      name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0
+      name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
+      table_count INTEGER NOT NULL DEFAULT 0 CHECK(table_count >= 0)
     )''',
     '''CREATE TABLE dining_tables (
       id TEXT PRIMARY KEY, hall_id TEXT NOT NULL REFERENCES halls(id) ON DELETE RESTRICT,
@@ -150,7 +151,7 @@ class PosDatabase {
       shape TEXT NOT NULL DEFAULT 'rectangle', x REAL NOT NULL DEFAULT 0,
       y REAL NOT NULL DEFAULT 0, width REAL NOT NULL DEFAULT 100,
       height REAL NOT NULL DEFAULT 70, rotation REAL NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'free'
+      status TEXT NOT NULL DEFAULT 'free', is_active INTEGER NOT NULL DEFAULT 1
     )''',
     '''CREATE TABLE order_takers (
       id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
