@@ -133,12 +133,6 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
   String _money(int amount) => 'Rs ${(amount / 100).toStringAsFixed(2)}';
 
   Future<void> _collect(Map<String, Object?> order) async {
-    if (_shiftId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Payment lene se pehle cashier shift open karein.')),
-      );
-      return;
-    }
     final userId = await PosSessionStore.userId();
     if (userId == null) return;
     final total = (order['total_minor'] as num).toInt();
@@ -222,6 +216,14 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
       return;
     }
     if (accepted != 'pay') { amount.dispose(); discount.dispose(); return; }
+    if (_shiftId == null) {
+      amount.dispose();
+      discount.dispose();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Payment lene se pehle cashier shift open karein.')),
+      );
+      return;
+    }
     final parsed = double.tryParse(amount.text.trim());
     final discountValue = double.tryParse(discount.text.trim()) ?? 0;
     amount.dispose();
@@ -358,6 +360,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
                             Chip(label: Text((order['order_type'] as String).replaceAll('_', ' ').toUpperCase())),
                           ]),
                           Text(table == null ? 'No table' : '${order['hall_name']} • Table $table'),
+                          Text('Order taker: ${order['order_taker_name'] ?? 'Staff'}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
                           Text('Order taker: ${order['order_taker_name'] ?? 'Staff'}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
                           if ((order['has_qr'] as int? ?? 0) == 1)
                             const Chip(label: Text('Includes customer QR order')),
