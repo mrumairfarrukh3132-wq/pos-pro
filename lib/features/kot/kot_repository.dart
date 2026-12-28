@@ -1,5 +1,6 @@
 import '../../core/database/pos_database.dart';
 import '../sync/sync_outbox.dart';
+import '../security/session_store.dart';
 
 class KotRepository {
   KotRepository(this.database);
@@ -34,6 +35,16 @@ class KotRepository {
   }
 
   Future<void> updateTicketStatus(String ticketId, String status) async {
+    final userId = await PosSessionStore.userId();
+    if (userId == null) throw StateError('Kitchen login session expire ho gaya.');
+    final permission = await database.raw.rawQuery("""
+      SELECT 1 FROM user_roles ur
+      JOIN role_permissions rp ON rp.role_id=ur.role_id
+      JOIN permissions p ON p.id=rp.permission_id
+      JOIN users u ON u.id=ur.user_id
+      WHERE ur.user_id=? AND u.is_active=1 AND p.code='kot.manage' LIMIT 1
+    """, [userId]);
+    if (permission.isEmpty) throw StateError('Sirf authorized kitchen staff KOT status update kar sakta hai.');
     final currentRows = await database.raw.query(
       'kot_tickets', columns: ['status'], where: 'id = ?', whereArgs: [ticketId], limit: 1);
     if (currentRows.isEmpty) throw StateError('Kitchen ticket not found.');
