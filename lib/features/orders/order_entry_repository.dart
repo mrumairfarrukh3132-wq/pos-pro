@@ -44,6 +44,18 @@ class OrderEntryRepository {
         LIMIT 1
       """, [userId]);
       if (permissionRows.isEmpty) throw StateError('Aapko order create karne ki permission nahi hai.');
+      if (customerId != null) {
+        final customers = await txn.query(
+          'customers',
+          columns: ['id'],
+          where: 'id = ? AND branch_id = ?',
+          whereArgs: [customerId, branchId],
+          limit: 1,
+        );
+        if (customers.isEmpty) {
+          throw StateError('Selected customer does not belong to this branch.');
+        }
+      }
       final takerRows = source == 'waiter'
           ? await txn.query('order_takers',
               where: 'user_id = ? AND branch_id = ? AND is_active = 1',
@@ -95,8 +107,32 @@ class OrderEntryRepository {
 
       final grouped = <String, List<({String itemId, int qty})>>{};
       for (final line in cart) {
-        if (line.quantity < 1 || line.quantity > 1000 || line.effectiveUnitPriceMinor < 0) {
+        if (line.quantity < 1 || line.quantity > 1000 ||
+            line.effectiveUnitPriceMinor < 0 ||
+            line.effectiveUnitPriceMinor > 9000000000000000) {
           throw ArgumentError('Order mein invalid quantity ya price hai.');
+        }
+        final menuRows = await txn.query(
+          'menu_items',
+          columns: ['id'],
+          where: 'id = ? AND branch_id = ? AND is_available = 1',
+          whereArgs: [line.item.id, branchId],
+          limit: 1,
+        );
+        if (menuRows.isEmpty) {
+          throw StateError('Selected menu item is unavailable in this branch.');
+        }
+        if (line.variant != null) {
+          final variants = await txn.query(
+            'item_variants',
+            columns: ['id'],
+            where: 'id = ? AND item_id = ? AND is_active = 1',
+            whereArgs: [line.variant!.id, line.item.id],
+            limit: 1,
+          );
+          if (variants.isEmpty) {
+            throw StateError('Selected menu variant is no longer available.');
+          }
         }
         final itemId = _uuid.v4();
         await txn.insert('order_items', {
