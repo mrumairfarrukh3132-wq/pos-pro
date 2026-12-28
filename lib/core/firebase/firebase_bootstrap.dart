@@ -8,11 +8,19 @@ class FirebaseBootstrap {
   FirebaseBootstrap._();
 
   static bool _ready = false;
+  static Future<void>? _initializing;
   static bool get isReady => _ready;
   static String? get deviceUid =>
       _ready ? FirebaseAuth.instance.currentUser?.uid : null;
 
-  static Future<void> initialize() async {
+  static Future<void> initialize() {
+    if (_ready) return Future<void>.value();
+    return _initializing ??= _initialize().whenComplete(() {
+      _initializing = null;
+    });
+  }
+
+  static Future<void> _initialize() async {
     try {
       if (Firebase.apps.isEmpty) await Firebase.initializeApp();
       final auth = FirebaseAuth.instance;
