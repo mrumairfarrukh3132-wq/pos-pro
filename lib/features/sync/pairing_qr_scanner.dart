@@ -33,9 +33,6 @@ class _PairingQrScannerDialogState extends State<PairingQrScannerDialog> {
         borderRadius: BorderRadius.circular(16),
         child: MobileScanner(
           onDetect: _onDetect,
-          errorBuilder: (context, error) => Center(
-            child: Text('Camera unavailable: ${error.errorCode.name}'),
-          ),
         ),
       ),
     ),
