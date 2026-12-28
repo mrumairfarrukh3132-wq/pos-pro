@@ -204,6 +204,23 @@ jobs:
             echo "Build attempt $attempt failed; retrying after a short delay."
             sleep $((attempt * 60))
           done
+      - name: Install and launch release APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install build/app/outputs/flutter-apk/app-release.apk
+            adb shell monkey -p com.pospro.pos_pro 1
+            sleep 30
+            if ! adb shell pidof com.pospro.pos_pro; then
+              adb logcat -d -s flutter:E AndroidRuntime:E
+              echo "POS PRO process exited after launch."
+              exit 1
+            fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
