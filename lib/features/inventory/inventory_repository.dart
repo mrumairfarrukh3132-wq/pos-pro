@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
+import '../../core/database/active_branch.dart';
 import '../sync/sync_outbox.dart';
 
 class InventoryRepository {
@@ -9,9 +10,7 @@ class InventoryRepository {
   static const _uuid = Uuid();
 
   Future<String> branchId() async {
-    final rows = await database.raw.query('branches', columns: ['id'], limit: 1);
-    if (rows.isEmpty) throw StateError('Restaurant profile is not initialized.');
-    return rows.first['id']! as String;
+    return ActiveBranch.resolve(database);
   }
 
   Future<Map<String, Object?>> load(String branchId) async {
@@ -80,7 +79,7 @@ class InventoryRepository {
     required String movementType, required String reason, int unitCostMinor = 0}) async {
     const allowed = {'opening', 'adjustment', 'wastage'};
     if (!allowed.contains(movementType)) throw ArgumentError('Invalid stock movement.');
-    if (quantityMilli == 0 || quantityMilli.abs() > 1000000000000 || unitCostMinor < 0) throw ArgumentError('Quantity ya cost valid nahi.');
+    if (quantityMilli == 0 || quantityMilli.abs() > 1000000000000 || unitCostMinor < 0 || unitCostMinor > 9000000000000000) throw ArgumentError('Quantity ya cost valid nahi.');
     if (movementType == 'wastage' && quantityMilli >= 0) throw ArgumentError('Wastage quantity negative honi chahiye.');
     if (reason.trim().isEmpty) throw ArgumentError('Reason zaroori hai.');
     await database.transaction((txn) async {
@@ -276,8 +275,14 @@ class InventoryRepository {
       }
       String? effectiveShiftId = shiftId;
       if (effectiveShiftId != null) {
-        final shifts = await txn.query('shifts', where: "id = ? AND status = 'open'", whereArgs: [effectiveShiftId], limit: 1);
-        if (shifts.isEmpty) throw StateError('Selected shift is not open.');
+        final shifts = await txn.rawQuery("""
+          SELECT s.id FROM shifts s
+          JOIN cash_drawers d ON d.id = s.drawer_id
+          WHERE s.id = ? AND d.branch_id = ? AND d.is_active = 1
+            AND s.status = 'open'
+          LIMIT 1
+        """, [effectiveShiftId, branchId]);
+        if (shifts.isEmpty) throw StateError('Selected shift is not open in this branch.');
       } else if (paymentMethod.trim().toLowerCase() == 'cash') {
         final openShifts = await txn.rawQuery("""
           SELECT s.id FROM shifts s JOIN cash_drawers d ON d.id = s.drawer_id
