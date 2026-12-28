@@ -17,12 +17,13 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
-  test('upgrades schema v1 through latest v7 and preserves bill links', () async {
+  test('upgrades schema v1 through latest v8 and preserves bill links', () async {
     final db = await openDatabase('${temp.path}/legacy.db', version: 1, onCreate: (db, version) async {
       await db.execute('CREATE TABLE branches (id TEXT PRIMARY KEY)');
       await db.execute('CREATE TABLE kitchen_departments (id TEXT PRIMARY KEY, branch_id TEXT)');
       await db.execute('CREATE TABLE menu_items (id TEXT PRIMARY KEY)');
-      await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY, branch_id TEXT, order_no INTEGER)');
+      await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY, branch_id TEXT, order_no INTEGER, order_taker_id TEXT)');
+      await db.execute('CREATE TABLE order_takers (id TEXT PRIMARY KEY, user_id TEXT)');
       await db.execute('CREATE TABLE order_items (id TEXT PRIMARY KEY, order_id TEXT)');
       await db.execute('CREATE TABLE bills (id TEXT PRIMARY KEY, order_id TEXT)');
       await db.execute('CREATE TABLE users (id TEXT PRIMARY KEY, branch_id TEXT, display_name TEXT NOT NULL, pin_hash TEXT, password_hash TEXT, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)');
@@ -42,7 +43,7 @@ void main() {
     expect(userColumns, contains('username'));
     expect(menuColumns, containsAll(['kitchen_department_id', 'prep_time_minutes']));
     expect(kitchenColumns, contains('printer_profile_id'));
-    expect(orderColumns, contains('source'));
+    expect(orderColumns, containsAll(['source', 'created_by']));
     expect(itemColumns, contains('prep_time_minutes'));
     expect(inboxColumns, containsAll(['payload_json', 'aggregate_type', 'aggregate_id']));
     expect(profiles, hasLength(1));
