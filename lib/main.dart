@@ -14,7 +14,11 @@ Future<void> main() async {
   runApp(const ProviderScope(child: PosProApp()));
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    _initializeOptionalServices();
+    // Give slower Android devices time to render and accept interaction first.
+    Future<void>.delayed(
+      const Duration(seconds: 20),
+      _initializeOptionalServices,
+    );
   });
 }
 
