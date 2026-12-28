@@ -27,6 +27,9 @@ class CustomerRepository {
 
   Future<void> save({String? id, required String branchId, required String name,
     String phone = '', String notes = ''}) async {
+    if (await this.branchId() != branchId) {
+      throw StateError('Customer action does not match the active branch.');
+    }
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Customer name is required.');
     if (id == null) {
