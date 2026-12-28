@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import 'kot_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
+import '../../core/widgets/pos_motion.dart';
 import '../security/session_store.dart';
 
 class KotScreen extends ConsumerStatefulWidget {
@@ -108,19 +109,13 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                                       ?.copyWith(fontWeight: FontWeight.bold),
                                 ),
                               ),
-                              Chip(label: Text(status.toUpperCase())),
+                              AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: Chip(key: ValueKey(status), label: Text(status.toUpperCase()))),
                             ]),
                             Text(
                               '${ticket['department_name'] ?? 'Kitchen'} • $orderType${tableName == null ? '' : ' • Table $tableName'}',
                             ),
                             Text('Order placed: ${ticket['order_opened_at']} • KOT sent: ${ticket['sent_at'] ?? createdAt}'),
-                            Text(
-                              'Waiting: ${_age(createdAt)}',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                            Row(children: [Text('Waiting: '), NumberOdometer(value: _age(createdAt), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600))]),
                             Text('Order taker: ${ticket['order_taker_name'] ?? 'Staff'}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
                             const Divider(),
                             ...items.map((item) {
