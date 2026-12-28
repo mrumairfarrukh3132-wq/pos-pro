@@ -33,6 +33,7 @@ void main() {
       await db.execute('CREATE TABLE orders (id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id), order_no INTEGER NOT NULL, order_type TEXT NOT NULL, table_id TEXT, customer_id TEXT, order_taker_id TEXT, status TEXT NOT NULL, opened_at TEXT NOT NULL, updated_at TEXT NOT NULL)');
       await db.execute('CREATE TABLE bills (id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id), order_id TEXT NOT NULL REFERENCES orders(id), bill_no INTEGER NOT NULL, subtotal_minor INTEGER NOT NULL, discount_minor INTEGER NOT NULL, tax_minor INTEGER NOT NULL, service_charge_minor INTEGER NOT NULL, total_minor INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, posted_at TEXT)');
       await db.insert('branches', {'id': 'branch-1'});
+      await db.insert('branches', {'id': 'branch-2'});
     });
     database = PosDatabase.forTesting(raw);
     repository = SyncRepository(database);
@@ -104,7 +105,16 @@ void main() {
     expect(accepted, isEmpty);
     final conflicts = await repository.conflicts('branch-1');
     expect(conflicts, hasLength(1));
+    expect(await repository.conflicts('branch-2'), isEmpty);
     expect((await raw.query('orders')).single['status'], 'closed');
+    await expectLater(
+      repository.resolveConflict(
+        conflicts.single['id']! as String,
+        branchId: 'branch-2',
+        useRemote: true,
+      ),
+      throwsStateError,
+    );
 
     await repository.resolveConflict(conflicts.single['id']! as String, branchId: 'branch-1', useRemote: true);
     expect((await raw.query('orders')).single['status'], 'open');
