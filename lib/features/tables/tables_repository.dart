@@ -94,7 +94,11 @@ class TablesRepository {
     final rows = await txn.query('dining_tables',
       where: 'hall_id=?', whereArgs: [hallId], orderBy: 'rowid ASC');
     if (requestedCount < rows.length) {
-      final removed = rows.skip(requestedCount).map((row) => row['id'] as String).toList();
+      final removedRows = rows.skip(requestedCount).toList();
+      if (removedRows.any((row) => row['status'] != 'free')) {
+        throw StateError('Table count kam karne se pehle extra tables ko free karein.');
+      }
+      final removed = removedRows.map((row) => row['id'] as String).toList();
       if (removed.isNotEmpty) {
         final marks = List.filled(removed.length, '?').join(',');
         final openOrders = await txn.rawQuery(
