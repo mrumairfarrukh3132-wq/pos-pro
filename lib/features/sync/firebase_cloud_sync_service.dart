@@ -209,12 +209,19 @@ class FirebaseCloudSyncService {
 
     final collection = _branch(businessId, branchId).collection('events');
     final preferences = await SharedPreferences.getInstance();
-    final cursorKey = 'pos_pro_cloud_cursor_${businessId}_${branchId}';
-    final savedCursor = preferences.getString(cursorKey);
-    Query<Map<String, dynamic>> query = collection.orderBy('publishedAt').limit(100);
-    if (savedCursor != null) {
-      query = query.where('publishedAt',
-        isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime.parse(savedCursor)));
+    final cursorTimeKey = 'pos_pro_cloud_cursor_time_${businessId}_${branchId}';
+    final cursorIdKey = 'pos_pro_cloud_cursor_id_${businessId}_${branchId}';
+    final savedCursorTime = preferences.getString(cursorTimeKey);
+    final savedCursorId = preferences.getString(cursorIdKey);
+    Query<Map<String, dynamic>> query = collection
+        .orderBy('publishedAt')
+        .orderBy(FieldPath.documentId)
+        .limit(100);
+    if (savedCursorTime != null && savedCursorId != null) {
+      query = query.startAfter([
+        Timestamp.fromDate(DateTime.parse(savedCursorTime)),
+        savedCursorId,
+      ]);
     }
     QueryDocumentSnapshot<Map<String, dynamic>>? cursor;
     var received = 0;
@@ -242,11 +249,16 @@ class FirebaseCloudSyncService {
         );
         received += accepted.length;
       }
-      final publishedAt = page.docs.last.data()['publishedAt'];
+      final lastDocument = page.docs.last;
+      final publishedAt = lastDocument.data()['publishedAt'];
       if (publishedAt is Timestamp) {
-        await preferences.setString(cursorKey, publishedAt.toDate().toUtc().toIso8601String());
+        await preferences.setString(
+          cursorTimeKey,
+          publishedAt.toDate().toUtc().toIso8601String(),
+        );
+        await preferences.setString(cursorIdKey, lastDocument.id);
       }
-      cursor = page.docs.last;
+      cursor = lastDocument;
       if (page.docs.length < 100) break;
     }
     return events.length + received;
