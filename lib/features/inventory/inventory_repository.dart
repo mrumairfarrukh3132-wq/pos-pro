@@ -89,8 +89,8 @@ class InventoryRepository {
     if (quantityMilli == 0 || quantityMilli.abs() > 1000000000000 || unitCostMinor < 0 || unitCostMinor > 9000000000000000) throw ArgumentError('Quantity ya cost valid nahi.');
     if (movementType == 'wastage' && quantityMilli >= 0) throw ArgumentError('Wastage quantity negative honi chahiye.');
     if (reason.trim().isEmpty) throw ArgumentError('Reason zaroori hai.');
+    final activeBranch = await ActiveBranch.resolve(database);
     await database.transaction((txn) async {
-      final activeBranch = await ActiveBranch.resolve(database);
       final rows = await txn.query(
         'ingredients',
         where: 'id = ? AND branch_id = ?',
@@ -226,8 +226,8 @@ class InventoryRepository {
       throw ArgumentError('Recipe mein valid ingredients aur quantities zaroori hain.');
     }
     if (lines.map((line) => line.ingredientId).toSet().length != lines.length) throw ArgumentError('Recipe mein duplicate ingredient add na karein.');
+    final activeBranch = await ActiveBranch.resolve(database);
     await database.transaction((txn) async {
-      final activeBranch = await ActiveBranch.resolve(database);
       final item = await txn.query(
         'menu_items',
         where: 'id = ? AND branch_id = ?',
