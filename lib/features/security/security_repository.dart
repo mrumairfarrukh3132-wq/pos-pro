@@ -43,7 +43,7 @@ class SecurityRepository {
   static const _uuid=Uuid();
   static const permissions=<String,String>{
     'dashboard.view':'View dashboard','sales.create':'Create sales','orders.create':'Create and send orders to kitchen',
-    'sales.discount':'Apply discounts','sales.refund':'Process refunds',
+    'sales.discount':'Apply discounts','sales.cancel':'Cancel unpaid bills and orders','sales.refund':'Process refunds',
     'kot.manage':'Manage kitchen tickets','kitchen.setup':'Configure kitchen stations','menu.manage':'Manage menu',
     'tables.manage':'Manage tables and halls','reports.view':'View reports',
     'shifts.manage':'Manage cash shifts','inventory.manage':'Manage inventory',
@@ -62,7 +62,7 @@ class SecurityRepository {
         await txn.insert('permissions',{'id':e.key,'code':e.key,'description':e.value},conflictAlgorithm:ConflictAlgorithm.ignore);
       }
       const presets=<String,List<String>>{
-        'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','kitchen.setup','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
+        'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.cancel','sales.refund','kot.manage','kitchen.setup','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
         'Cashier':['dashboard.view','sales.create','orders.create','customers.manage','shifts.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],'Customer':['orders.create'],
       };
       for(final e in presets.entries){
