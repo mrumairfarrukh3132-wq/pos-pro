@@ -75,7 +75,7 @@ class DashboardRepository {
       WHERE branch_id = ? AND created_at >= ? AND created_at < ?
     ''', [branchId, start, end]);
     final hourly = await database.raw.rawQuery('''
-      SELECT CAST(strftime('%H', COALESCE(posted_at, created_at)) AS INTEGER) AS hour,
+      SELECT CAST(strftime('%H', COALESCE(posted_at, created_at), 'localtime') AS INTEGER) AS hour,
         COALESCE(SUM(total_minor), 0) AS amount
       FROM bills
       WHERE branch_id = ? AND status != 'void'
