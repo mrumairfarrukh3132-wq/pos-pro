@@ -30,7 +30,11 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
   int _privateAddressRank(String value) {
     if (value.startsWith('192.168.')) return 0;
     if (value.startsWith('10.')) return 1;
-    if (RegExp(r'^172\\.(1[6-9]|2[0-9]|3[0-1])\\.').hasMatch(value)) return 2;
+    final parts = value.split('.');
+    final secondOctet = parts.length == 4 && parts[0] == '172'
+        ? int.tryParse(parts[1]) ?? -1
+        : -1;
+    if (secondOctet >= 16 && secondOctet <= 31) return 2;
     return 3;
   }
   bool busy = false;
