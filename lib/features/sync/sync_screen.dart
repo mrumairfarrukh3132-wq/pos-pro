@@ -146,6 +146,11 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       await run((repo) async {
         final uri = Uri.tryParse(address.text.trim());
         if (uri == null) throw const FormatException('Receiver address valid nahi.');
+        await repo.enqueueLoggedChanges(
+          deviceId: selectedDevice,
+          branchId: branchId!,
+          limit: 250,
+        );
         final accepted = await repo.pushPendingBatch(
           branchId: branchId!,
           deviceId: selectedDevice,
