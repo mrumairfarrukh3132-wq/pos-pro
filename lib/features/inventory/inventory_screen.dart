@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
+import '../../core/domain/money.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'inventory_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
@@ -38,8 +39,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   List<Map<String, Object?>> rows(String key) => (data[key] as List? ?? []).cast<Map<String, Object?>>();
   String money(Object? v) => 'Rs ' + (((v as num?)?.toInt() ?? 0) / 100).toStringAsFixed(2);
   String qty(Object? v) => (((v as num?)?.toInt() ?? 0) / 1000).toStringAsFixed(3);
-  int minor(String s) { final n = double.parse(s.trim()); if (!n.isFinite || n < 0 || n > 90000000000000) throw const FormatException('Invalid amount'); return (n * 100).round(); }
-  int milli(String s) { final n = double.parse(s.trim()); if (!n.isFinite || n <= 0 || n > 1000000000) throw const FormatException('Invalid quantity'); return (n * 1000).round(); }
+  int minor(String s) => Money.parseMinorUnits(s);
+  int milli(String s) => Money.parseScaled(s, decimalPlaces: 3);
   Future<void> run(Future<void> Function() action) async {
     try { await action(); await load(); if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved successfully'))); }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
