@@ -4,6 +4,7 @@ import 'package:unified_esc_pos_printer/unified_esc_pos_printer.dart';
 
 import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
+import '../../core/database/active_branch.dart';
 import 'printer_repository.dart';
 import 'printer_service.dart';
 import '../../core/widgets/pos_navigation.dart';
@@ -24,9 +25,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
   String? _busyId;
 
   Future<Map<String, bool>> _loadDocumentOptions(PosDatabase database) async {
-    final branchRows = await database.raw.query('branches', limit: 1);
-    if (branchRows.isEmpty) return {};
-    final branchId = branchRows.first['id'] as String;
+    final branchId = await ActiveBranch.resolve(database);
     final rows = await database.raw.query('app_settings',
       where: 'branch_id=? AND setting_key LIKE ?',
       whereArgs: [branchId, 'print_%']);
@@ -40,9 +39,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
   }
 
   Future<void> _saveDocumentOption(PosDatabase database, String key, bool value) async {
-    final branchRows = await database.raw.query('branches', limit: 1);
-    if (branchRows.isEmpty) return;
-    final branchId = branchRows.first['id'] as String;
+    final branchId = await ActiveBranch.resolve(database);
     final rows = await database.raw.query('app_settings',
       where: 'branch_id=? AND setting_key=?', whereArgs: [branchId, key], limit: 1);
     final now = DateTime.now().toUtc().toIso8601String();
