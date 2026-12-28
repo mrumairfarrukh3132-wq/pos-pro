@@ -25,7 +25,7 @@ void main() {
     });
     directory = await Directory.systemTemp.createTemp('pos-pro-menu-branch-');
     raw = await openDatabase(
-      '\${directory.path}/menu.db',
+      '${directory.path}/menu.db',
       version: PosDatabase.schemaVersion,
       onCreate: (db, version) => PosDatabase.createSchemaForTesting(db),
     );
@@ -48,23 +48,23 @@ void main() {
         'is_active': 1,
       });
       await raw.insert('categories', {
-        'id': 'category-\$branch',
+        'id': 'category-$branch',
         'branch_id': branch,
-        'name': 'Food \$branch',
+        'name': 'Food $branch',
         'sort_order': 1,
         'is_active': 1,
       });
       await raw.insert('kitchen_departments', {
-        'id': 'station-category-\$branch',
+        'id': 'station-category-$branch',
         'branch_id': branch,
-        'name': 'Food \$branch',
+        'name': 'Food $branch',
       });
       await raw.insert('menu_items', {
-        'id': 'item-\$branch',
+        'id': 'item-$branch',
         'branch_id': branch,
-        'category_id': 'category-\$branch',
-        'kitchen_department_id': 'station-category-\$branch',
-        'name': 'Burger \$branch',
+        'category_id': 'category-$branch',
+        'kitchen_department_id': 'station-category-$branch',
+        'name': 'Burger $branch',
         'description': '',
         'is_available': 1,
         'prep_time_minutes': 15,
