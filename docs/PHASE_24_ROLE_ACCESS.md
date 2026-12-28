@@ -15,6 +15,12 @@
 - A Customer role preset with order-creation permission is available.
 - Kitchen navigation remains limited to KOT.
 
+## Latest fixes after first CI feedback
+- Rebuilt the security repository from the verified Phase 23 baseline to eliminate duplicate method declarations.
+- Rebuilt the order-entry repository from the verified baseline to eliminate malformed duplicate code and apply shared role authorization cleanly.
+- Updated the waiter-account creation flow to request and save a username.
+- Updated checkout integration fixtures to include the cashier role permission required by the repository guard.
+
 ## Remaining implementation and verification
 - Add username-based login and a safe, idempotent first-run owner bootstrap with a database migration.
 - Add an explicit customer account provisioning path.
