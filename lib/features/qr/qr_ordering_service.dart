@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
 import '../../core/database/active_branch.dart';
+import '../printers/printer_auto_print_service.dart';
 import '../sync/sync_outbox.dart';
 
 class QrOrderingService {
@@ -189,9 +191,16 @@ class QrOrderingService {
   }
 
   Future<void> _placeOrder(HttpRequest request, Map<String, Object?> table, String token) async {
-    final body = await utf8.decoder.bind(request).join();
-    if (body.length > 100000) throw StateError('Order form bohat bara hai.');
-    final fields = Uri.splitQueryString(body);
+    final bodyBytes = BytesBuilder(copy: false);
+    var receivedBytes = 0;
+    await for (final chunk in request) {
+      receivedBytes += chunk.length;
+      if (receivedBytes > 100000) {
+        throw StateError('Order form bohat bara hai.');
+      }
+      bodyBytes.add(chunk);
+    }
+    final fields = Uri.splitQueryString(utf8.decode(bodyBytes.takeBytes()));
     final selections = <({String id, int qty})>[];
     for (final entry in fields.entries) {
       if (!entry.key.startsWith('qty_')) continue;
@@ -200,6 +209,7 @@ class QrOrderingService {
       if (qty > 0) selections.add((id: entry.key.substring(4), qty: qty));
     }
     if (selections.isEmpty) throw StateError('Kam az kam aik menu item select karein.');
+    if (selections.length > 100) throw ArgumentError('Aik order mein maximum 100 menu items select kar sakte hain.');
     final branchId = table['branch_id'] as String;
     final tableId = table['table_id'] as String;
     final requestId = fields['request_id'] ?? '';
@@ -217,11 +227,11 @@ class QrOrderingService {
         limit: 1,
       );
       if (duplicate.isNotEmpty) {
-        return int.tryParse(duplicate.first['setting_value'] as String? ?? '') ?? 0;
+        return 0;
       }
       final tableRows = await txn.rawQuery("""
         SELECT t.id FROM dining_tables t JOIN halls h ON h.id=t.hall_id
-        WHERE t.id=? AND h.branch_id=? AND t.status!='cleaning' LIMIT 1
+        WHERE t.id=? AND h.branch_id=? AND t.is_active=1 AND t.status!='cleaning' LIMIT 1
       """, [tableId, branchId]);
       if (tableRows.isEmpty) throw StateError('Table no longer exists.');
       final next = await txn.rawQuery(
@@ -262,7 +272,8 @@ class QrOrderingService {
           FROM menu_items m LEFT JOIN categories c ON c.id=m.category_id WHERE m.id=? AND m.branch_id=? AND m.is_available=1
           LIMIT 1
         """, [selection.id, branchId]);
-        if (menuRows.isEmpty || (menuRows.first['price_minor'] as int) <= 0) {
+        if (menuRows.isEmpty || (menuRows.first['price_minor'] as int) <= 0 ||
+            (menuRows.first['price_minor'] as int) > 9000000000000000) {
           throw StateError('Menu item unavailable. Please refresh the menu.');
         }
         final item = menuRows.first;
@@ -351,9 +362,15 @@ class QrOrderingService {
       return number;
     });
 
+    final printWarnings = orderNo == 0
+        ? const <String>[]
+        : await PrinterAutoPrintService(database).printAfterOrder(orderId);
+    final printerNotice = printWarnings.isEmpty
+        ? ''
+        : '<p>Order receive ho gaya hai, lekin KOT printer par print nahi hua. Staff ko inform kar dein.</p>';
     final confirmation = orderNo == 0
       ? '<h1>Order already received</h1><p>Aap ka order pehle hi receive ho chuka hai. Your order was already received.</p>'
-      : '<h1>Order received • #$orderNo</h1><p>Aap ka order kitchen ko bhej diya gaya hai. Ab aap khud isay cancel ya change nahi kar sakte.</p><p>Your order has been sent to the kitchen. You cannot cancel or change it yourself after submission.</p>';
+      : '<h1>Order received • #$orderNo</h1><p>Aap ka order kitchen ko bhej diya gaya hai. Ab aap khud isay cancel ya change nahi kar sakte.</p><p>Your order has been sent to the kitchen. You cannot cancel or change it yourself after submission.</p>$printerNotice';
     _respond(request, HttpStatus.ok, _html('Order confirmation', confirmation));
   }
 
