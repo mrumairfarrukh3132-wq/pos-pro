@@ -137,16 +137,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       ...entries.map((e) => e.id).where((id) => !existing.contains(id))];
     final result = await showDialog<List<String>>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('Arrange menu boxes'),
         content: SizedBox(width: 420, height: 420, child: ReorderableListView.builder(
           itemCount: ordered.length,
-          onReorder: (oldIndex, newIndex) {
+          onReorder: (oldIndex, newIndex) => setDialog(() {
             if (newIndex > oldIndex) newIndex--;
             final value = ordered.removeAt(oldIndex);
             ordered.insert(newIndex, value);
-            (ctx as Element).markNeedsBuild();
-          },
+          }),
           itemBuilder: (context, index) {
             final entry = entries.firstWhere((e) => e.id == ordered[index]);
             return ListTile(key: ValueKey(entry.id), leading: const Icon(Icons.drag_handle), title: Text(entry.label));
@@ -156,7 +155,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, List<String>.from(ordered)), child: const Text('Save order')),
         ],
-      ),
+      )),
     );
     if (result != null) {
       final updated = BillingLayoutSettings(tileScale: _layout.tileScale,
@@ -243,15 +242,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               ),
             const SizedBox(height: 6),
             Expanded(child: LayoutBuilder(builder: (context, constraints) {
-              final catalog = items.isEmpty
-                ? const Center(child: Text('No available menu items for this order type. Add items and prices in Menu Management.'))
-                : MenuCatalogGrid(
-                    categories: categories,
-                    items: items,
-                    priceFor: (item) => item.channelPrices[_channel] ?? item.displayPrice,
-                    onItemTap: _addItem,
-                    formatPrice: _format,
-                  );
               final orderedCatalog = MenuCatalogGrid(
                 categories: categories, items: items,
                 priceFor: (item) => item.channelPrices[_channel] ?? item.displayPrice,
