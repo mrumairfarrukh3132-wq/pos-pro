@@ -55,11 +55,17 @@ class BillingTotals {
       throw ArgumentError('Discount cannot exceed subtotal.');
     }
     final taxable = subtotalMinor - discount;
+    final tax = _percentageOf(taxable, taxBasisPoints);
+    final service = _percentageOf(taxable, serviceBasisPoints);
+    if (BigInt.from(taxable) + BigInt.from(tax) + BigInt.from(service) >
+        BigInt.from(_maxMinorUnits)) {
+      throw ArgumentError('Bill total exceeds the supported amount range.');
+    }
     return BillingTotals(
       subtotalMinor: subtotalMinor,
       discountMinor: discount,
-      taxMinor: _percentageOf(taxable, taxBasisPoints),
-      serviceChargeMinor: _percentageOf(taxable, serviceBasisPoints),
+      taxMinor: tax,
+      serviceChargeMinor: service,
     );
   }
 }
