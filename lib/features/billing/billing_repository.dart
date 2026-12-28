@@ -79,7 +79,12 @@ class BillingRepository {
     }
     final subtotal = subtotalBig.toInt();
     if (discountMinor < 0 || discountMinor > subtotal || taxMinor < 0 || serviceChargeMinor < 0) throw ArgumentError('Invalid bill adjustments.');
-    final total = subtotal - discountMinor + taxMinor + serviceChargeMinor;
+    final totalBig = BigInt.from(subtotal) - BigInt.from(discountMinor) +
+        BigInt.from(taxMinor) + BigInt.from(serviceChargeMinor);
+    if (totalBig < BigInt.zero || totalBig > BigInt.from(9000000000000000)) {
+      throw ArgumentError('Bill total exceeds the supported amount range.');
+    }
+    final total = totalBig.toInt();
     final paymentBig = payments.fold<BigInt>(
       BigInt.zero, (sum, payment) => sum + BigInt.from(payment.amountMinor));
     if (paymentBig > BigInt.from(total)) {
@@ -371,11 +376,11 @@ class BillingRepository {
     required List<({String method, int amountMinor})> payments,
     int discountMinor = 0,
   }) async {
-    if (discountMinor < 0) throw ArgumentError('Discount invalid hai.');
+    if (discountMinor < 0 || discountMinor > 9000000000000000) throw ArgumentError('Discount invalid hai.');
     if (payments.isEmpty || payments.every((payment) => payment.amountMinor == 0)) {
       throw ArgumentError('Payment amount enter karein.');
     }
-    if (payments.any((payment) => payment.amountMinor < 0 || payment.method.trim().isEmpty)) {
+    if (payments.any((payment) => payment.amountMinor < 0 || payment.amountMinor > 9000000000000000 || payment.method.trim().isEmpty)) {
       throw ArgumentError('Payment method ya amount invalid hai.');
     }
     final now = DateTime.now().toUtc().toIso8601String();
@@ -459,10 +464,15 @@ class BillingRepository {
           }
         }
         final currentSubtotal = bill['subtotal_minor'] as int;
-        final addedSubtotal = newlyAddedItems.fold<int>(0, (sum, item) =>
+        final addedSubtotalBig = newlyAddedItems.fold<BigInt>(BigInt.zero, (sum, item) =>
           sum + (BigInt.from(item['unit_price_minor'] as int) *
-            BigInt.from(item['qty_milli'] as int) ~/ BigInt.from(1000)).toInt());
-        total = (bill['total_minor'] as int) + addedSubtotal;
+            BigInt.from(item['qty_milli'] as int) ~/ BigInt.from(1000)));
+        final updatedTotal = BigInt.from(bill['total_minor'] as int) + addedSubtotalBig;
+        if (updatedTotal > BigInt.from(9000000000000000)) {
+          throw ArgumentError('Updated bill total exceeds the supported amount range.');
+        }
+        final addedSubtotal = addedSubtotalBig.toInt();
+        total = updatedTotal.toInt();
         await txn.update('bills', {
           'subtotal_minor': currentSubtotal + addedSubtotal,
           'total_minor': total,
@@ -487,8 +497,13 @@ class BillingRepository {
           where: 'recipe_id=?', whereArgs: [recipes.first['id']]);
         for (final line in recipeLines) {
           final ingredientId = line['ingredient_id'] as String;
-          final requiredQty = ((line['quantity_milli'] as int) *
-            (item['qty_milli'] as int) / 1000).ceil();
+          final requiredQtyBig = (BigInt.from(line['quantity_milli'] as int) *
+            BigInt.from(item['qty_milli'] as int) + BigInt.from(999)) ~/
+            BigInt.from(1000);
+          if (requiredQtyBig > BigInt.from(9000000000000000)) {
+            throw ArgumentError('Recipe quantity exceeds the supported stock range.');
+          }
+          final requiredQty = requiredQtyBig.toInt();
           final stock = await txn.query('ingredients',
             where: 'id=? AND branch_id=?', whereArgs: [ingredientId, branchId], limit: 1);
           if (stock.isEmpty || (stock.first['current_stock_milli'] as int) < requiredQty) {
@@ -533,10 +548,13 @@ class BillingRepository {
         FROM payments WHERE bill_id=? AND status='captured'
       """, [billId]);
       final alreadyPaid = paidRows.first['paid'] as int;
-      final paymentTotal = payments.fold<int>(0, (sum, payment) => sum + payment.amountMinor);
-      if (paymentTotal <= 0 || paymentTotal > total - alreadyPaid) {
+      final paymentTotalBig = payments.fold<BigInt>(
+        BigInt.zero, (sum, payment) => sum + BigInt.from(payment.amountMinor));
+      if (paymentTotalBig <= BigInt.zero ||
+          paymentTotalBig > BigInt.from(total - alreadyPaid)) {
         throw ArgumentError('Payment remaining bill se zyada ya zero hai.');
       }
+      final paymentTotal = paymentTotalBig.toInt();
       for (final payment in payments.where((payment) => payment.amountMinor > 0)) {
         await txn.insert('payments', {
           'id': _uuid.v4(), 'bill_id': billId, 'shift_id': shiftId,
