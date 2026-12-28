@@ -12,7 +12,7 @@ class SyncRepository {
   final PosDatabase database;
   static const _uuid = Uuid();
   static const _domainTables = <String>{
-    'businesses', 'branches', 'app_settings', 'categories', 'menu_items', 'item_variants', 'modifier_groups', 'modifiers', 'item_prices', 'halls', 'order_items', 'order_item_modifiers', 'bills', 'bill_items',
+    'businesses', 'branches', 'app_settings', 'categories', 'menu_items', 'item_variants', 'modifier_groups', 'modifiers', 'item_prices', 'halls', 'orders', 'order_items', 'order_item_modifiers', 'bills', 'bill_items',
     'bill_adjustments', 'bill_orders', 'payments', 'kot_tickets', 'kot_items',
     'ingredients', 'stock_movements', 'purchase_orders', 'purchase_lines',
     'suppliers', 'expenses', 'expense_categories', 'recipes', 'recipe_lines',
