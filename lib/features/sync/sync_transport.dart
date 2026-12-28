@@ -99,7 +99,7 @@ class SyncTransportServer {
         }
         final source = decoded['sourceDeviceId'] as String;
         final rawEvents = decoded['events'] as List;
-        if (source.trim().isEmpty || rawEvents.length > 100) {
+        if (source.trim().isEmpty || source.length > 128 || rawEvents.length > 100) {
           request.response.statusCode = HttpStatus.badRequest;
           await request.response.close();
           return;
