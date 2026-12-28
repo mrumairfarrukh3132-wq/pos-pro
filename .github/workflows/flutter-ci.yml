@@ -7,6 +7,10 @@ on:
     branches: [main, phase-21-owner-passwords-motion, phase-22-firebase-foundation, phase-26-touch-pos-menu, phase-27-simple-halls-table-count, phase-28-customizable-billing-layout, phase-29-remove-demo-data]
   workflow_dispatch:
 
+concurrency:
+  group: pos-pro-flutter-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -183,7 +187,7 @@ jobs:
               exit 1
             fi
             echo "Build attempt $attempt failed; retrying after a short delay."
-            sleep $((attempt * 30))
+            sleep $((attempt * 60))
           done
       - name: Upload APK
         uses: actions/upload-artifact@v4
