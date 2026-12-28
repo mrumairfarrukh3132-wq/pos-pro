@@ -114,7 +114,7 @@ class SyncChangeTracking {
     }
 
     final branchColumns = await db.rawQuery('PRAGMA table_info("branches")');
-    if (branchColumns.isNotEmpty) {
+    if (branchColumns.isNotEmpty && businessColumns.isNotEmpty) {
       final businessJson = _jsonObject(businessColumns, 'NEW');
       await db.execute('''CREATE TRIGGER IF NOT EXISTS pos_sync_branch_business_insert
         AFTER INSERT ON branches
