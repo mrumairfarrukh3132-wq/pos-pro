@@ -296,7 +296,8 @@ class InventoryRepository {
     required String paymentMethod, required String description, String? categoryId, String? shiftId}) async {
     await _requireActiveBranch(branchId);
     if (amountMinor <= 0 || amountMinor > 9000000000000000) throw ArgumentError('Expense amount valid nahi.');
-    if (!const {'cash', 'card', 'bank', 'other'}.contains(paymentMethod.trim().toLowerCase()) ||
+    final normalizedPaymentMethod = paymentMethod.trim().toLowerCase();
+    if (!const {'cash', 'card', 'bank', 'other'}.contains(normalizedPaymentMethod) ||
         description.trim().isEmpty) {
       throw ArgumentError('Payment method aur description valid hone chahiye.');
     }
@@ -316,7 +317,7 @@ class InventoryRepository {
           LIMIT 1
         """, [effectiveShiftId, branchId]);
         if (shifts.isEmpty) throw StateError('Selected shift is not open in this branch.');
-      } else if (paymentMethod.trim().toLowerCase() == 'cash') {
+      } else if (normalizedPaymentMethod == 'cash') {
         final openShifts = await txn.rawQuery("""
           SELECT s.id FROM shifts s JOIN cash_drawers d ON d.id = s.drawer_id
           WHERE d.branch_id = ? AND d.is_active = 1 AND s.status = 'open'
@@ -331,13 +332,13 @@ class InventoryRepository {
       final expenseId = _uuid.v4();
       final now = DateTime.now().toUtc().toIso8601String();
       await txn.insert('expenses', {'id': expenseId, 'branch_id': branchId, 'shift_id': effectiveShiftId,
-        'category_id': categoryId, 'amount_minor': amountMinor, 'payment_method': paymentMethod.trim(),
+        'category_id': categoryId, 'amount_minor': amountMinor, 'payment_method': normalizedPaymentMethod,
         'description': description.trim(), 'created_at': now});
       await txn.insert('audit_logs', {
         'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': null,
         'action': 'expense_recorded', 'entity_type': 'expense', 'entity_id': expenseId,
         'reason': description.trim(),
-        'details_json': '{"amount_minor":$amountMinor,"payment_method":"$paymentMethod"}',
+        'details_json': '{"amount_minor":$amountMinor,"payment_method":"$normalizedPaymentMethod"}',
         'created_at': now,
       });
       await SyncOutbox.enqueue(txn, branchId: branchId,
