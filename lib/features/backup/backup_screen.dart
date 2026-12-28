@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'backup_database_service.dart';
+import 'cloud_database_backup_service.dart';
 import '../../core/widgets/pos_navigation.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
@@ -46,6 +48,121 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       }
     } catch (error) {
       _setMessage('Backup nahi ban saka: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+
+  Future<void> _createCloudBackup() async {
+    setState(() { _busy = true; _message = null; });
+    try {
+      final db = await ref.read(posDatabaseProvider.future);
+      await db.raw.execute('PRAGMA wal_checkpoint(FULL)');
+      final profile = await ref.read(restaurantProfileProvider.future);
+      final id = await CloudDatabaseBackupService().createBackup(
+        databasePath: db.path,
+        businessId: profile.businessId,
+        branchId: profile.branchId,
+      );
+      _setMessage('Cloud backup successfully complete. Backup ID: $id');
+    } catch (error) {
+      _setMessage('Cloud backup nahi ban saka: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _restoreCloudBackup() async {
+    setState(() { _busy = true; _message = null; });
+    try {
+      final profile = await ref.read(restaurantProfileProvider.future);
+      final service = CloudDatabaseBackupService();
+      final backups = await service.listBackups(profile.businessId);
+      if (!mounted) return;
+      if (backups.isEmpty) {
+        _setMessage('Is restaurant ke liye koi cloud backup available nahi.');
+        return;
+      }
+      final selected = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Choose cloud backup'),
+          content: SizedBox(
+            width: 380,
+            child: ListView(
+              shrinkWrap: true,
+              children: backups.map((backup) {
+                final size = backup['originalBytes'] is num
+                    ? ((backup['originalBytes'] as num) / (1024 * 1024)).toStringAsFixed(1)
+                    : '?';
+                return ListTile(
+                  leading: const Icon(Icons.cloud_done_outlined),
+                  title: Text('Backup ${backup['id']}'),
+                  subtitle: Text('$size MB • ${backup['chunkCount']} chunks'),
+                  onTap: () => Navigator.pop(ctx, backup['id'] as String),
+                );
+              }).toList(),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ],
+        ),
+      );
+      if (selected == null || !mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Restore cloud backup?'),
+          content: const Text('Current phone ki complete POS PRO database selected cloud backup se replace hogi. Pehle current database ka local backup bana lein.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Restore')),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+      final temp = await getTemporaryDirectory();
+      final candidate = await service.downloadBackup(
+        businessId: profile.businessId,
+        branchId: profile.branchId,
+        backupId: selected,
+        destination: temp,
+      );
+      await BackupDatabaseService.validate(candidate);
+      final check = await openDatabase(candidate.path, readOnly: true);
+      try {
+        final businesses = await check.query('businesses',
+          columns: ['id'], where: 'id = ?', whereArgs: [profile.businessId], limit: 1);
+        final branches = await check.query('branches',
+          columns: ['id'], where: 'id = ? AND business_id = ?',
+          whereArgs: [profile.branchId, profile.businessId], limit: 1);
+        if (businesses.isEmpty || branches.isEmpty) {
+          throw const FormatException('Cloud backup kisi doosre restaurant ya branch ka hai.');
+        }
+      } finally {
+        await check.close();
+      }
+      final current = await ref.read(posDatabaseProvider.future);
+      await current.raw.execute('PRAGMA wal_checkpoint(FULL)');
+      final targetPath = current.path;
+      await current.close();
+      await BackupDatabaseService.restore(
+        candidate: candidate,
+        targetPath: targetPath,
+        reopen: () async { await PosDatabase.open(); },
+      );
+      ref.invalidate(posDatabaseProvider);
+      ref.invalidate(restaurantProfileProvider);
+      await ref.read(posDatabaseProvider.future);
+      _setMessage('Cloud backup restore ho gaya. POS PRO database reload ho gayi.');
+    } catch (error) {
+      if (mounted) {
+        ref.invalidate(posDatabaseProvider);
+        try { await ref.read(posDatabaseProvider.future); } catch (_) {}
+      }
+      _setMessage('Cloud restore nahi ho saka: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -142,6 +259,32 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   'Backup mein local SQLite database ke business, branches, menu, orders, bills, customers, inventory aur settings records shamil hote hain. Backup file ko kisi safe jagah par rakhein.',
                 ),
               ]),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Owner cloud backup', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 6),
+                  const Text('Complete SQLite database encrypted transport ke sath Firestore par chunks mein save hoti hai. Sirf registered cloud owner backup bana aur restore kar sakta hai.'),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _createCloudBackup,
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    label: const Text('Create cloud backup'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _restoreCloudBackup,
+                    icon: const Icon(Icons.cloud_download_outlined),
+                    label: const Text('Restore cloud backup'),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 14),
