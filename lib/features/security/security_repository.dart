@@ -63,7 +63,7 @@ class SecurityRepository {
       }
       const presets=<String,List<String>>{
         'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','kitchen.setup','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
-        'Cashier':['dashboard.view','sales.create','orders.create','customers.manage','shifts.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],
+        'Cashier':['dashboard.view','sales.create','orders.create','customers.manage','shifts.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],'Customer':['orders.create'],
       };
       for(final e in presets.entries){
         final rows=await txn.query('roles',where:'name=?',whereArgs:[e.key],limit:1);
