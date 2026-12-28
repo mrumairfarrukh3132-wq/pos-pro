@@ -78,7 +78,14 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
               AND ((o.table_id IS NOT NULL AND oo.table_id=o.table_id)
                 OR (o.table_id IS NULL AND oo.id=o.id))) AS item_summary,
           SUM((SELECT COALESCE(SUM((oi.unit_price_minor * oi.qty_milli) / 1000),0)
-            FROM order_items oi WHERE oi.order_id=o.id)) AS total_minor,
+            FROM order_items oi WHERE oi.order_id=o.id))
+          - COALESCE((SELECT SUM(b.discount_minor) FROM bills b WHERE b.id IN (
+            SELECT DISTINCT bo.bill_id FROM bill_orders bo
+            JOIN orders o2 ON o2.id=bo.order_id
+            WHERE o2.branch_id=o.branch_id AND o2.status='open'
+              AND ((o.table_id IS NOT NULL AND o2.table_id=o.table_id)
+                OR (o.table_id IS NULL AND o2.id=o.id))
+          )),0) AS total_minor,
           COALESCE((SELECT SUM(p.amount_minor) FROM payments p
             JOIN bills b ON b.id=p.bill_id
             JOIN bill_orders bo ON bo.bill_id=b.id
