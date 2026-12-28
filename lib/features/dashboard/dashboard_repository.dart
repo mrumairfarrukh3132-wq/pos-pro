@@ -58,7 +58,7 @@ class DashboardRepository {
       SELECT COUNT(*) AS free_count
       FROM dining_tables t
       JOIN halls h ON h.id = t.hall_id
-      WHERE h.branch_id = ? AND t.status = 'free'
+      WHERE h.branch_id = ? AND t.is_active = 1 AND t.status = 'free'
     ''', [branchId]);
     final pending = await database.raw.rawQuery('''
       SELECT COUNT(*) AS total
