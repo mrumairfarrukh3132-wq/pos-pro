@@ -154,7 +154,6 @@ void main() {
   });
 
   test('rejects a master deletion targeting a different branch', () async {
-    await raw.insert('branches', {'id': 'branch-2'});
     await raw.insert('categories', {'id': 'category-2', 'branch_id': 'branch-2', 'name': 'Private'});
     final payload = {
       'schemaVersion': 1,
