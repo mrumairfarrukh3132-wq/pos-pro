@@ -225,7 +225,7 @@ class SyncRepository {
       madeProgress = false;
       final pendingRows = await database.raw.query(
         'sync_inbox',
-        where = 'result = ? AND payload_json IS NOT NULL',
+        where: 'result = ? AND payload_json IS NOT NULL',
         whereArgs: ['pending_domain_apply'],
         orderBy: 'received_at, rowid',
       );
