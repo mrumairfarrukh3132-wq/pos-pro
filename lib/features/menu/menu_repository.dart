@@ -107,6 +107,9 @@ class MenuRepository {
   }
 
   Future<void> addCategory(String branchId, String name) async {
+    if (await ActiveBranch.resolve(database) != branchId) {
+      throw StateError('Menu category action does not match the active branch.');
+    }
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Category name is required.');
     await database.transaction((txn) async {
@@ -158,6 +161,9 @@ class MenuRepository {
     required List<({String name, int priceMinor})> variants,
     required List<({String name, int priceDeltaMinor})> addons,
   }) async {
+    if (await ActiveBranch.resolve(database) != branchId) {
+      throw StateError('Menu item action does not match the active branch.');
+    }
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Item name is required.');
     if (prepTimeMinutes < 1 || prepTimeMinutes > 1440) throw ArgumentError('Preparation time 1 se 1440 minutes ke darmiyan hona chahiye.');
