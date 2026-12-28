@@ -4,7 +4,7 @@ Offline-first restaurant point of sale for Android phones and tablets.
 
 ## Delivery status
 
-The current delivery includes restaurant branding/settings, menu management, halls and tables, order taking, billing and payments, KOT workflows, shift cash management, reports, inventory, customers, PIN-based staff roles, local-network sync, local database backup/restore, and printer configuration.
+The current delivery includes restaurant branding/settings, menu management, halls and tables, order taking, billing and payments, KOT workflows, shift cash management, reports, inventory, customers, username/password staff roles, local-network sync, local database backup/restore, and printer configuration.
 
 Phase 23 adds owner-approved Firestore device pairing and branch-scoped event sync. Firestore security rules have been deployed successfully to Firebase project `pos-pro-c4c07`. The existing local staff PIN/password login remains unchanged; Firebase anonymous identity identifies an installation, not a staff member.
 
@@ -15,7 +15,7 @@ The app remains offline-first. Cloud sync is not a complete database replication
 - Staff PIN/password credentials and raw SQLite database files are not uploaded to cloud.
 - Pairing currently requires restoring the same local database backup first; the joining device enters the pairing code manually rather than scanning the QR.
 
-Automated Flutter analysis, tests and Android release build passed on the Phase 23 source commit before the current migration-test update. CI must pass again on the latest commit before release. Physical printer, phone/tablet, local network, hotspot and second-device restore checks still require real hardware.
+Automated Flutter analysis, the full test suite and Android release APK build passed on main commit `6d0d4fb422c04d8b1ff1d3a5a4162f05250a3e60` (GitHub Actions run `52207801865`). The release APK artifact is uploaded from this exact commit. Physical printer, phone/tablet, local network, hotspot and second-device restore checks still require real hardware.
 
 See [final audit](docs/FINAL_AUDIT.md), [Firebase setup](docs/FIREBASE_SETUP.md), [Phase 23 cloud sync](docs/PHASE_23_CLOUD_SYNC.md), and [QA checklist](docs/QA_RELEASE_CHECKLIST.md).
 
