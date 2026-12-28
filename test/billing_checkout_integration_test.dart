@@ -111,4 +111,26 @@ void main() {
     expect(tables['kot_tickets'], hasLength(1));
     expect(tables['stock_movements'], hasLength(1));
   });
+
+  test('cashier without discount permission cannot apply a discount', () async {
+    const item = MenuItem(
+      id: 'item-1', name: 'Burger', categoryId: 'food', description: '',
+      available: true, channelPrices: {'takeaway': 5000}, variants: [], addons: [],
+      kitchenDepartmentId: 'kitchen-1',
+    );
+    await expectLater(
+      BillingRepository(database).checkout(
+        branchId: 'branch-1',
+        cart: [CartLine(item: item, unitPriceMinor: 5000)],
+        orderType: 'takeaway',
+        payments: [],
+        discountMinor: 100,
+        taxMinor: 0,
+        serviceChargeMinor: 0,
+        shiftId: 'shift-1',
+        cashierUserId: 'cashier-1',
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
 }
