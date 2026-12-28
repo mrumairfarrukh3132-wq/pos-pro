@@ -60,7 +60,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       final bs=await repo.branches(profile.businessId);
       final ds=await repo.devices(profile.branchId);
       final sum=await repo.summary(profile.branchId);
-      final openConflicts=await repo.conflicts();
+      final openConflicts=await repo.conflicts(profile.branchId);
       Map<String, dynamic>? membership;
       if (FirebaseBootstrap.isReady) {
         try { membership = await FirebaseCloudSyncService().membership(profile.businessId); }
@@ -411,12 +411,12 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
               Wrap(spacing: 8, children: [
                 OutlinedButton(
                   onPressed: busy ? null : () => run((r) =>
-                    r.resolveConflict(conflict['id']! as String, useRemote: false)),
+                    r.resolveConflict(conflict['id']! as String, branchId: branchId!, useRemote: false)),
                   child: const Text('Keep this device'),
                 ),
                 FilledButton(
                   onPressed: busy ? null : () => run((r) =>
-                    r.resolveConflict(conflict['id']! as String, useRemote: true)),
+                    r.resolveConflict(conflict['id']! as String, branchId: branchId!, useRemote: true)),
                   child: const Text('Use received data'),
                 ),
               ]),
