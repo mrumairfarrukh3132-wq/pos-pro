@@ -605,31 +605,38 @@ class BillingRepository {
           AND p.code='sales.cancel' LIMIT 1
       """, [userId, branchId]);
       if (permission.isEmpty) throw StateError('Aapko order cancel karne ki permission nahi hai.');
-      final orders = await txn.query('orders',
+      final selectedRows = await txn.query('orders',
         where: "id=? AND branch_id=? AND status='open'",
         whereArgs: [orderId, branchId], limit: 1);
-      if (orders.isEmpty) throw StateError('Pending order nahi mila.');
+      if (selectedRows.isEmpty) throw StateError('Pending order nahi mila.');
+      final tableId = selectedRows.first['table_id'] as String?;
+      final orders = tableId == null ? selectedRows : await txn.query('orders',
+        where: "branch_id=? AND table_id=? AND status='open'",
+        whereArgs: [branchId, tableId], orderBy: 'opened_at ASC');
+      final orderIds = orders.map((row) => row['id'] as String).toList();
+      final placeholders = List.filled(orderIds.length, '?').join(',');
       final payments = await txn.raw.rawQuery("""
         SELECT COALESCE(SUM(p.amount_minor),0) AS paid
         FROM payments p JOIN bill_orders bo ON bo.bill_id=p.bill_id
-        WHERE bo.order_id=? AND p.status='captured'
-      """, [orderId]);
+        WHERE bo.order_id IN ($placeholders) AND p.status='captured'
+      """, orderIds);
       if ((payments.first['paid'] as num).toInt() > 0) {
         throw StateError('Payment receive ho chuki hai; refund workflow use karein.');
       }
-      final tickets = await txn.query('kot_tickets', where: 'order_id=?', whereArgs: [orderId]);
-      for (final ticket in tickets) {
+      final tickets = await txn.query('kot_tickets',
+        where: 'order_id IN ($placeholders)', whereArgs: orderIds);
+      final ticketIds = tickets.map((row) => row['id'] as String).toList();
+      for (final ticketId in ticketIds) {
         await txn.update('kot_tickets', {'status': 'cancelled'},
-          where: 'id=?', whereArgs: [ticket['id']]);
+          where: 'id=?', whereArgs: [ticketId]);
         await txn.update('kot_items', {'status': 'cancelled'},
-          where: 'kot_ticket_id=?', whereArgs: [ticket['id']]);
+          where: 'kot_ticket_id=?', whereArgs: [ticketId]);
       }
       await txn.update('bills', {'status': 'cancelled', 'posted_at': now},
-        where: "id IN (SELECT bill_id FROM bill_orders WHERE order_id=?) AND status!='paid'",
-        whereArgs: [orderId]);
+        where: "id IN (SELECT bill_id FROM bill_orders WHERE order_id IN ($placeholders)) AND status!='paid'",
+        whereArgs: orderIds);
       await txn.update('orders', {'status': 'cancelled', 'updated_at': now},
-        where: 'id=?', whereArgs: [orderId]);
-      final tableId = orders.first['table_id'] as String?;
+        where: 'id IN ($placeholders)', whereArgs: orderIds);
       if (tableId != null) {
         final remaining = await txn.query('orders',
           where: "table_id=? AND status='open'", whereArgs: [tableId], limit: 1);
@@ -638,21 +645,24 @@ class BillingRepository {
             where: 'id=?', whereArgs: [tableId]);
         }
       }
-      await txn.insert('audit_logs', {
-        'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': userId,
-        'action': 'order_cancelled', 'entity_type': 'order', 'entity_id': orderId,
-        'reason': reason.trim(), 'created_at': now,
-      });
+      for (final id in orderIds) {
+        await txn.insert('audit_logs', {
+          'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': userId,
+          'action': 'order_cancelled', 'entity_type': 'order', 'entity_id': id,
+          'reason': reason.trim(), 'created_at': now,
+        });
+      }
       await SyncOutbox.enqueue(txn, branchId: branchId,
-        aggregateType: 'order_cancelled', aggregateId: orderId,
+        aggregateType: 'orders_cancelled', aggregateId: orderIds.first,
         tables: {
-          'orders': await txn.query('orders', where: 'id=?', whereArgs: [orderId]),
-          'kot_tickets': tickets.map((t) => {...t, 'status': 'cancelled'}).toList(),
-          'kot_items': [
-            for (final ticket in tickets)
-              ...await txn.query('kot_items', where: 'kot_ticket_id=?', whereArgs: [ticket['id']])
-          ],
-          'bills': await txn.rawQuery('SELECT b.* FROM bills b JOIN bill_orders bo ON bo.bill_id=b.id WHERE bo.order_id=?', [orderId]),
+          'orders': await txn.query('orders', where: 'id IN ($placeholders)', whereArgs: orderIds),
+          'kot_tickets': await txn.query('kot_tickets', where: 'order_id IN ($placeholders)', whereArgs: orderIds),
+          'kot_items': ticketIds.isEmpty ? <Map<String,Object?>>[] : await txn.query(
+            'kot_items', where: 'kot_ticket_id IN (${List.filled(ticketIds.length, '?').join(',')})',
+            whereArgs: ticketIds),
+          'bills': await txn.rawQuery(
+            'SELECT b.* FROM bills b JOIN bill_orders bo ON bo.bill_id=b.id WHERE bo.order_id IN ($placeholders)',
+            orderIds),
           if (tableId != null) 'dining_tables': await txn.query('dining_tables', where: 'id=?', whereArgs: [tableId]),
         });
     });
