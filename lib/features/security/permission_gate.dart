@@ -29,7 +29,7 @@ class PermissionGate extends ConsumerWidget {
               final users = await db.raw.query('users', where: 'branch_id = ?', whereArgs: [restaurant.branchId]);
               return users.isEmpty;
             }
-            return SecurityRepository(db).hasPermission(userId, permission);
+            return SecurityRepository(db).hasPermission(restaurant.branchId, userId, permission);
           }(),
           builder:(context,snapshot){
             if(!snapshot.hasData){
