@@ -305,65 +305,6 @@ class BillingRepository {
           'amount_minor': payment.amountMinor, 'status': 'captured', 'received_at': now,
         });
       }
-      String? loyaltyCustomerId;
-      if (status == 'paid') {
-        final primaryOrder = await txn.query(
-          'orders',
-          columns: ['customer_id'],
-          where: 'id = ? AND branch_id = ?',
-          whereArgs: [orderIds.first, branchId],
-          limit: 1,
-        );
-        loyaltyCustomerId = primaryOrder.isEmpty
-            ? null : primaryOrder.first['customer_id'] as String?;
-        if (loyaltyCustomerId != null) {
-          final customerRows = await txn.query(
-            'customers',
-            where: 'id = ? AND branch_id = ?',
-            whereArgs: [loyaltyCustomerId, branchId],
-            limit: 1,
-          );
-          if (customerRows.isEmpty) {
-            throw StateError('Order customer does not belong to this branch.');
-          }
-          final existingPoints = await txn.query(
-            'loyalty_transactions',
-            columns: ['id'],
-            where: 'bill_id = ? AND customer_id = ?',
-            whereArgs: [billId, loyaltyCustomerId],
-            limit: 1,
-          );
-          final earnedPoints = total ~/ 10000;
-          if (existingPoints.isEmpty && earnedPoints > 0) {
-            final current = customerRows.first['loyalty_points']! as int;
-            await txn.update(
-              'customers',
-              {'loyalty_points': current + earnedPoints},
-              where: 'id = ? AND branch_id = ?',
-              whereArgs: [loyaltyCustomerId, branchId],
-            );
-            await txn.insert('loyalty_transactions', {
-              'id': _uuid.v4(),
-              'customer_id': loyaltyCustomerId,
-              'bill_id': billId,
-              'points_delta': earnedPoints,
-              'reason': 'Earned on bill #$billNo',
-              'created_at': now,
-            });
-          }
-        }
-        await txn.update('orders', {'status': 'completed', 'updated_at': now},
-          where: 'id = ?', whereArgs: [orderId]);
-        if (tableId != null) {
-          final otherOrders = await txn.query('orders',
-            where: "table_id = ? AND id != ? AND status = 'open'",
-            whereArgs: [tableId, orderId], limit: 1);
-          if (otherOrders.isEmpty) {
-            await txn.update('dining_tables', {'status': 'free'},
-              where: 'id = ?', whereArgs: [tableId]);
-          }
-        }
-      }
       if (customerId != null && status == 'paid') {
         final earnedPoints = total ~/ 10000;
         if (earnedPoints > 0) {
@@ -556,7 +497,6 @@ class BillingRepository {
         if (updatedTotal > BigInt.from(9000000000000000)) {
           throw ArgumentError('Updated bill total exceeds the supported amount range.');
         }
-        final addedSubtotal = addedSubtotalBig.toInt();
         total = updatedTotal.toInt();
         final updatedSubtotal = BigInt.from(currentSubtotal) + addedSubtotalBig;
         if (updatedSubtotal > BigInt.from(9000000000000000)) {
@@ -657,7 +597,53 @@ class BillingRepository {
         where: 'id=?', whereArgs: [billId]);
       await txn.update('orders', {'updated_at': now},
         where: 'id IN ($placeholders)', whereArgs: orderIds);
+      String? loyaltyCustomerId;
       if (status == 'paid') {
+        final primaryOrder = await txn.query(
+          'orders',
+          columns: ['customer_id'],
+          where: 'id = ? AND branch_id = ?',
+          whereArgs: [orderIds.first, branchId],
+          limit: 1,
+        );
+        loyaltyCustomerId = primaryOrder.isEmpty
+            ? null : primaryOrder.first['customer_id'] as String?;
+        if (loyaltyCustomerId != null) {
+          final customerRows = await txn.query(
+            'customers',
+            where: 'id = ? AND branch_id = ?',
+            whereArgs: [loyaltyCustomerId, branchId],
+            limit: 1,
+          );
+          if (customerRows.isEmpty) {
+            throw StateError('Order customer does not belong to this branch.');
+          }
+          final existingPoints = await txn.query(
+            'loyalty_transactions',
+            columns: ['id'],
+            where: 'bill_id = ? AND customer_id = ?',
+            whereArgs: [billId, loyaltyCustomerId],
+            limit: 1,
+          );
+          final earnedPoints = total ~/ 10000;
+          if (existingPoints.isEmpty && earnedPoints > 0) {
+            final current = customerRows.first['loyalty_points']! as int;
+            await txn.update(
+              'customers',
+              {'loyalty_points': current + earnedPoints},
+              where: 'id = ? AND branch_id = ?',
+              whereArgs: [loyaltyCustomerId, branchId],
+            );
+            await txn.insert('loyalty_transactions', {
+              'id': _uuid.v4(),
+              'customer_id': loyaltyCustomerId,
+              'bill_id': billId,
+              'points_delta': earnedPoints,
+              'reason': 'Earned on bill #$billNo',
+              'created_at': now,
+            });
+          }
+        }
         await txn.update('orders', {'status': 'completed', 'updated_at': now},
           where: 'id IN ($placeholders)', whereArgs: orderIds);
         if (tableId != null) {
