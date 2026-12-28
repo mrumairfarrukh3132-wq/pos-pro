@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'pairing_qr_scanner.dart';
 import '../../core/firebase/firebase_bootstrap.dart';
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
@@ -211,7 +212,20 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
         title: const Text('Join owner-approved branch'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: code, decoration: const InputDecoration(labelText: 'Pairing code')),
+          Row(children: [
+            Expanded(child: TextField(controller: code, decoration: const InputDecoration(labelText: 'Pairing code'))),
+            IconButton(
+              tooltip: 'Scan pairing QR',
+              icon: const Icon(Icons.qr_code_scanner),
+              onPressed: () async {
+                final scanned = await showDialog<String>(
+                  context: ctx,
+                  builder: (_) => const PairingQrScannerDialog(),
+                );
+                if (scanned != null && code.mounted) code.text = scanned;
+              },
+            ),
+          ]),
           TextField(controller: name, decoration: const InputDecoration(labelText: 'Device name')),
           DropdownButtonFormField<String>(
             value: role, decoration: const InputDecoration(labelText: 'Requested role'),
