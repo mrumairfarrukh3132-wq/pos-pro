@@ -64,7 +64,7 @@ class SyncChangeTracking {
     for (final entry in _branchExpressions.entries) {
       final columns = await db.rawQuery('PRAGMA table_info("${entry.key}")');
       final columnNames = columns.map((c) => c['name'] as String).toSet();
-      final requiredColumns = RegExp(r'\\{row\\}\\.([A-Za-z_][A-Za-z0-9_]*)')
+      final requiredColumns = RegExp(r'\{row\}\.([A-Za-z_][A-Za-z0-9_]*)')
           .allMatches(entry.value).map((match) => match.group(1)!).toSet();
       if (columns.isEmpty || !columnNames.contains('id') ||
           !columnNames.containsAll(requiredColumns)) continue;
