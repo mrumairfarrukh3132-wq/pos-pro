@@ -51,7 +51,12 @@ class BillingRepository {
   }) async {
     if (cart.isEmpty) throw ArgumentError('Cart is empty.');
     if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
-    if (orderType == 'dine_in' && tableId == null) throw ArgumentError('Select a table for dine-in.');
+    if (orderType == 'dine_in' && tableId == null) {
+      throw ArgumentError('Select a table for dine-in.');
+    }
+    if (orderType != 'dine_in' && tableId != null) {
+      throw ArgumentError('A table can only be selected for dine-in orders.');
+    }
     if (shiftId == null || shiftId.trim().isEmpty) {
       throw StateError('Open an active cashier shift before checkout.');
     }
