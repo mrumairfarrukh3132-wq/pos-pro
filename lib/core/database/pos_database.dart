@@ -93,6 +93,7 @@ class PosDatabase {
       display_name TEXT NOT NULL, username TEXT, pin_hash TEXT, password_hash TEXT,
       is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
     )''',
+    'CREATE UNIQUE INDEX idx_users_branch_username ON users(branch_id, username)',
     '''CREATE TABLE roles (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE)''',
     '''CREATE TABLE permissions (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, description TEXT)''',
     '''CREATE TABLE user_roles (
