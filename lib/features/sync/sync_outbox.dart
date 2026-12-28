@@ -37,12 +37,21 @@ class SyncOutbox {
       });
     }
 
-    // The grouped snapshot below contains the current row images for these
-    // records. Mark their trigger entries covered to avoid sending duplicates.
+    final payload = <String, Object?>{
+      'schemaVersion': 1,
+      'branchId': branchId,
+      'tables': tables,
+    };
+    final payloadJson = jsonEncode(payload);
     final changeLogTable = await txn.rawQuery("""
       SELECT 1 FROM sqlite_master
       WHERE type = 'table' AND name = 'sync_change_log' LIMIT 1
     """);
+    if (utf8.encode(payloadJson).length > 128000 && changeLogTable.isNotEmpty) {
+      // Trigger rows remain pending and will be sent individually by the normal
+      // change-log drain, keeping each Firestore event under its size limit.
+      return;
+    }
     if (changeLogTable.isNotEmpty) {
       final queuedAt = DateTime.now().toUtc().toIso8601String();
       for (final entry in tables.entries) {
@@ -61,19 +70,13 @@ class SyncOutbox {
         );
       }
     }
-
-    final payload = <String, Object?>{
-      'schemaVersion': 1,
-      'branchId': branchId,
-      'tables': tables,
-    };
     await txn.insert('sync_outbox', {
       'id': _uuid.v4(),
       'device_id': deviceId,
       'event_uuid': _uuid.v4(),
       'aggregate_type': aggregateType,
       'aggregate_id': aggregateId,
-      'payload_json': jsonEncode(payload),
+      'payload_json': payloadJson,
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'retry_count': 0,
     });
