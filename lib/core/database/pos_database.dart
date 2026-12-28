@@ -19,8 +19,18 @@ class PosDatabase {
   static const int schemaVersion = 11;
   static Future<PosDatabase>? _instance;
 
-  static Future<PosDatabase> open() {
-    return _instance ??= _open();
+  static Future<PosDatabase> open() async {
+    final existing = _instance;
+    if (existing != null) return existing;
+
+    final opening = _open();
+    _instance = opening;
+    try {
+      return await opening;
+    } catch (_) {
+      if (identical(_instance, opening)) _instance = null;
+      rethrow;
+    }
   }
 
   @visibleForTesting
