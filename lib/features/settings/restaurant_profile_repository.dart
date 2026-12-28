@@ -2,7 +2,6 @@ import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/pos_database.dart';
-import '../../core/database/demo_data_seeder.dart';
 import '../security/security_repository.dart';
 
 class RestaurantProfile {
@@ -97,7 +96,6 @@ class RestaurantProfileRepository {
     final branch = selected.isNotEmpty ? selected.first : branchRows.first;
     await prefs.setString('pos_pro_active_branch_id', branch['id']! as String);
     await SecurityRepository(_database).ensureDefaults(branch['id']! as String);
-    await DemoDataSeeder.seedIfEmpty(_database, branch['id']! as String);
     return RestaurantProfile.fromRows(business, branch);
   }
 
