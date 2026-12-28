@@ -13,6 +13,12 @@ class InventoryRepository {
     return ActiveBranch.resolve(database);
   }
 
+  Future<void> _requireActiveBranch(String branchId) async {
+    if (await ActiveBranch.resolve(database) != branchId) {
+      throw StateError('Inventory action does not match the active branch.');
+    }
+  }
+
   Future<Map<String, Object?>> load(String branchId) async {
     final db = database.raw;
     final ingredients = await db.query('ingredients', where: 'branch_id = ?', whereArgs: [branchId], orderBy: 'name COLLATE NOCASE');
@@ -50,6 +56,7 @@ class InventoryRepository {
   }
 
   Future<void> saveIngredient({String? id, required String branchId, required String name,
+    await _requireActiveBranch(branchId);
     required String unit, required int reorderLevelMilli}) async {
     final clean = name.trim();
     final cleanUnit = unit.trim();
@@ -83,8 +90,14 @@ class InventoryRepository {
     if (movementType == 'wastage' && quantityMilli >= 0) throw ArgumentError('Wastage quantity negative honi chahiye.');
     if (reason.trim().isEmpty) throw ArgumentError('Reason zaroori hai.');
     await database.transaction((txn) async {
-      final rows = await txn.query('ingredients', where: 'id = ?', whereArgs: [ingredientId], limit: 1);
-      if (rows.isEmpty) throw StateError('Ingredient nahi mila.');
+      final activeBranch = await ActiveBranch.resolve(database);
+      final rows = await txn.query(
+        'ingredients',
+        where: 'id = ? AND branch_id = ?',
+        whereArgs: [ingredientId, activeBranch],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('Ingredient nahi mila ya active branch ka nahi hai.');
       final ingredient = rows.first;
       final branchId = ingredient['branch_id']! as String;
       final nextBig = BigInt.from(ingredient['current_stock_milli']! as int) +
@@ -111,6 +124,7 @@ class InventoryRepository {
   }
 
   Future<void> saveSupplier({String? id, required String branchId, required String name,
+    await _requireActiveBranch(branchId);
     String phone = '', String notes = ''}) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Supplier name zaroori hai.');
@@ -130,6 +144,7 @@ class InventoryRepository {
   }
 
   Future<void> receivePurchase({required String branchId, String? supplierId,
+    await _requireActiveBranch(branchId);
     required List<({String ingredientId, int quantityMilli, int unitCostMinor})> lines}) async {
     if (lines.isEmpty) throw ArgumentError('Purchase mein kam az kam aik item add karein.');
     if (lines.any((line) => line.quantityMilli <= 0 ||
@@ -212,8 +227,14 @@ class InventoryRepository {
     }
     if (lines.map((line) => line.ingredientId).toSet().length != lines.length) throw ArgumentError('Recipe mein duplicate ingredient add na karein.');
     await database.transaction((txn) async {
-      final item = await txn.query('menu_items', where: 'id = ?', whereArgs: [menuItemId], limit: 1);
-      if (item.isEmpty) throw StateError('Menu item nahi mila.');
+      final activeBranch = await ActiveBranch.resolve(database);
+      final item = await txn.query(
+        'menu_items',
+        where: 'id = ? AND branch_id = ?',
+        whereArgs: [menuItemId, activeBranch],
+        limit: 1,
+      );
+      if (item.isEmpty) throw StateError('Menu item nahi mila ya active branch ka nahi hai.');
       final branchId = item.first['branch_id']! as String;
       for (final line in lines) {
         final ingredient = await txn.query('ingredients', where: 'id = ? AND branch_id = ?',
@@ -248,6 +269,7 @@ class InventoryRepository {
   }
 
   Future<void> addExpenseCategory(String branchId, String name) async {
+    await _requireActiveBranch(branchId);
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Category name zaroori hai.');
     final existing = await database.raw.query('expense_categories',
@@ -264,6 +286,7 @@ class InventoryRepository {
   }
 
   Future<void> addExpense({required String branchId, required int amountMinor,
+    await _requireActiveBranch(branchId);
     required String paymentMethod, required String description, String? categoryId, String? shiftId}) async {
     if (amountMinor <= 0 || amountMinor > 9000000000000000) throw ArgumentError('Expense amount valid nahi.');
     if (paymentMethod.trim().isEmpty || description.trim().isEmpty) throw ArgumentError('Payment method aur description zaroori hain.');
