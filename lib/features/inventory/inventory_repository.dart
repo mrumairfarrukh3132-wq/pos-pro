@@ -297,14 +297,15 @@ class InventoryRepository {
     await _requireActiveBranch(branchId);
     if (amountMinor <= 0 || amountMinor > 9000000000000000) throw ArgumentError('Expense amount valid nahi.');
     final normalizedPaymentMethod = paymentMethod.trim().toLowerCase();
+    final cleanCategoryId = categoryId?.trim().isEmpty == true ? null : categoryId?.trim();
     if (!const {'cash', 'card', 'bank', 'other'}.contains(normalizedPaymentMethod) ||
         description.trim().isEmpty) {
       throw ArgumentError('Payment method aur description valid hone chahiye.');
     }
     await database.transaction((txn) async {
-      if (categoryId != null) {
+      if (cleanCategoryId != null) {
         final categories = await txn.query('expense_categories', where: 'id = ? AND branch_id = ?',
-          whereArgs: [categoryId, branchId], limit: 1);
+          whereArgs: [cleanCategoryId, branchId], limit: 1);
         if (categories.isEmpty) throw StateError('Expense category is not in this branch.');
       }
       String? effectiveShiftId = shiftId;
@@ -332,7 +333,7 @@ class InventoryRepository {
       final expenseId = _uuid.v4();
       final now = DateTime.now().toUtc().toIso8601String();
       await txn.insert('expenses', {'id': expenseId, 'branch_id': branchId, 'shift_id': effectiveShiftId,
-        'category_id': categoryId, 'amount_minor': amountMinor, 'payment_method': normalizedPaymentMethod,
+        'category_id': cleanCategoryId, 'amount_minor': amountMinor, 'payment_method': normalizedPaymentMethod,
         'description': description.trim(), 'created_at': now});
       await txn.insert('audit_logs', {
         'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': null,
