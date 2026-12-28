@@ -222,7 +222,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
                   context: ctx,
                   builder: (_) => const PairingQrScannerDialog(),
                 );
-                if (scanned != null && code.mounted) code.text = scanned;
+                if (scanned != null && ctx.mounted) code.text = scanned;
               },
             ),
           ]),
