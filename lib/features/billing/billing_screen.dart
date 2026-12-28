@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'billing_layout_settings.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
+import '../orders/menu_catalog_grid.dart';
 import 'billing_repository.dart';
 import '../orders/order_entry_repository.dart';
 import '../security/session_store.dart';
@@ -48,6 +50,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   final _taxController = TextEditingController(text: '0');
   final _serviceController = TextEditingController(text: '0');
   String _discountType = 'percent';
+  BillingLayoutSettings _layout = const BillingLayoutSettings();
 
   int get _total => _cart.fold(0, (sum, line) => sum + line.lineTotalMinor);
   int _toMinor(String value) => ((double.tryParse(value) ?? 0) * 100).round();
@@ -63,7 +66,104 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   String _format(int minor) => 'Rs ${_money.format(minor / 100)}';
 
   @override
-  void initState() { super.initState(); }
+  void initState() { super.initState(); _loadLayout(); }
+
+  Future<void> _loadLayout() async {
+    final value = await BillingLayoutSettings.load();
+    if (mounted) setState(() => _layout = value);
+  }
+
+  Future<void> _openLayoutSettings() async {
+    var tileScale = _layout.tileScale;
+    var billPosition = _layout.billPosition;
+    var billExtent = _layout.billExtent;
+    final saved = await showDialog<BillingLayoutSettings>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: const Text('Billing layout settings'),
+        content: SizedBox(width: 440, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Menu box size'),
+            Slider(value: tileScale, min: .75, max: 1.5, divisions: 15,
+              label: '${(tileScale * 100).round()}%',
+              onChanged: (v) => setDialog(() => tileScale = v)),
+            const SizedBox(height: 8),
+            const Text('Bill position'),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, children: [
+              for (final p in ['left','right','top','bottom'])
+                ChoiceChip(label: Text(p[0].toUpperCase()+p.substring(1)),
+                  selected: billPosition == p,
+                  onSelected: (_) => setDialog(() => billPosition = p)),
+            ]),
+            const SizedBox(height: 12),
+            Text('Bill size: ${billExtent.round()} px'),
+            Slider(value: billExtent, min: 220, max: 520, divisions: 30,
+              onChanged: (v) => setDialog(() => billExtent = v)),
+            const Text('Box arrangement can be changed using the Arrange boxes option.'),
+          ],
+        ))),
+        actions: [
+          TextButton(onPressed: () => setDialog(() { tileScale = 1; billPosition = 'right'; billExtent = 320; }), child: const Text('Reset')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, BillingLayoutSettings(
+            tileScale: tileScale, billPosition: billPosition, billExtent: billExtent,
+            itemOrder: _layout.itemOrder,
+          )), child: const Text('Save')),
+        ],
+      )),
+    );
+    if (saved != null) {
+      await saved.save();
+      if (mounted) setState(() => _layout = saved);
+    }
+  }
+
+  Future<void> _arrangeMenuBoxes() async {
+    final menu = _menu;
+    if (menu == null) return;
+    final entries = <({String id, String label})>[];
+    for (final category in menu.categories.where((c) => c.active)) {
+      if (menu.items.any((item) => item.available && item.categoryId == category.id)) {
+        entries.add((id: 'category:${category.id}', label: '📁 ${category.name}'));
+      }
+    }
+    for (final item in menu.items.where((i) => i.available)) {
+      entries.add((id: 'item:${item.id}', label: item.name));
+    }
+    final existing = _layout.itemOrder;
+    final ordered = [...existing.where((id) => entries.any((e) => e.id == id)),
+      ...entries.map((e) => e.id).where((id) => !existing.contains(id))];
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+        title: const Text('Arrange menu boxes'),
+        content: SizedBox(width: 420, height: 420, child: ReorderableListView.builder(
+          itemCount: ordered.length,
+          onReorder: (oldIndex, newIndex) => setDialog(() {
+            if (newIndex > oldIndex) newIndex--;
+            final value = ordered.removeAt(oldIndex);
+            ordered.insert(newIndex, value);
+          }),
+          itemBuilder: (context, index) {
+            final entry = entries.firstWhere((e) => e.id == ordered[index]);
+            return ListTile(key: ValueKey(entry.id), leading: const Icon(Icons.drag_handle), title: Text(entry.label));
+          },
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, List<String>.from(ordered)), child: const Text('Save order')),
+        ],
+      )),
+    );
+    if (result != null) {
+      final updated = BillingLayoutSettings(tileScale: _layout.tileScale,
+        billPosition: _layout.billPosition, billExtent: _layout.billExtent, itemOrder: result);
+      await updated.save();
+      if (mounted) setState(() => _layout = updated);
+    }
+  }
 
   @override
   void dispose() { _discountController.dispose(); _taxController.dispose(); _serviceController.dispose(); super.dispose(); }
@@ -92,7 +192,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     return Scaffold(
       drawer: const PosNavigationDrawer(),
       bottomNavigationBar: const PosBottomNavigationBar(),
-      appBar: AppBar(leading: const PosMenuButton(),title: const Text('New order')),
+      appBar: AppBar(leading: const PosMenuButton(), title: const Text('New order'), actions: [
+        IconButton(tooltip: 'Arrange menu boxes', onPressed: _arrangeMenuBoxes, icon: const Icon(Icons.reorder_rounded)),
+        IconButton(tooltip: 'Billing layout settings', onPressed: _openLayoutSettings, icon: const Icon(Icons.tune_rounded)),
+      ]),
       body: ref.watch(posDatabaseProvider).when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Database error: $e')),
@@ -138,25 +241,27 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 ),
               ),
             const SizedBox(height: 6),
-            Expanded(child: items.isEmpty
-              ? const Center(child: Text('No available menu items for this order type. Add items and prices in Menu Management.'))
-              : ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  children: [
-                    if (categories.isNotEmpty)
-                      ...categories.map((category) {
-                        final categoryItems = items.where((i) => i.categoryId == category.id).toList();
-                        if (categoryItems.isEmpty) return const SizedBox.shrink();
-                        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(category.name, style: Theme.of(context).textTheme.titleMedium)),
-                          ...categoryItems.map(_itemTile),
-                        ]);
-                      }),
-                    ...items.where((i) => i.categoryId.isEmpty).map(_itemTile),
-                  ],
-                )),
-            _cartPanel(),
+            Expanded(child: LayoutBuilder(builder: (context, constraints) {
+              final orderedCatalog = MenuCatalogGrid(
+                categories: categories, items: items,
+                priceFor: (item) => item.channelPrices[_channel] ?? item.displayPrice,
+                onItemTap: _addItem, formatPrice: _format,
+                tileScale: _layout.tileScale, itemOrder: _layout.itemOrder,
+              );
+              if (constraints.maxWidth >= 760) {
+                final bill = SizedBox(width: _layout.billExtent, child: _cartPanel());
+                return _layout.billPosition == 'left'
+                  ? Row(children: [bill, const SizedBox(width: 10), Expanded(child: orderedCatalog)])
+                  : _layout.billPosition == 'top'
+                    ? Column(children: [SizedBox(height: _layout.billExtent.clamp(220, 340).toDouble(), child: _cartPanel()), Expanded(child: orderedCatalog)])
+                    : _layout.billPosition == 'bottom'
+                      ? Column(children: [Expanded(child: orderedCatalog), SizedBox(height: _layout.billExtent.clamp(220, 340), child: _cartPanel())])
+                      : Row(children: [Expanded(child: orderedCatalog), const SizedBox(width: 10), bill]);
+              }
+              return _layout.billPosition == 'top'
+                ? Column(children: [SizedBox(height: 220, child: _cartPanel()), Expanded(child: orderedCatalog)])
+                : Column(children: [Expanded(child: orderedCatalog), SizedBox(height: 220, child: _cartPanel())]);
+            })),
           ]);
         },
       ),
@@ -182,6 +287,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   Future<void> _addItem(MenuItem item) async {
     final defaultPrice = item.channelPrices[_channel] ?? item.displayPrice;
+    if (item.variants.isEmpty && item.addons.isEmpty) {
+      if (defaultPrice <= 0) { _message('${item.name}: price missing hai.'); return; }
+      final index = _cart.indexWhere((line) => line.item.id == item.id && line.variant == null && line.selectedAddons.isEmpty);
+      setState(() {
+        if (index >= 0) { _cart[index].quantity++; }
+        else { _cart.add(CartLine(item: item, unitPriceMinor: defaultPrice)); }
+      });
+      return;
+    }
     String? selectedVariantId = item.variants.isEmpty ? null : item.variants.first.id;
     final selectedAddonIds = <String>{};
     final selection = await showDialog<({String? variantId, List<String> addonIds})>(

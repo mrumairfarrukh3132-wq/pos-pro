@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/database/database_provider.dart';
 import '../billing/billing_repository.dart';
 import '../menu/menu_repository.dart';
+import 'menu_catalog_grid.dart';
 import '../settings/restaurant_profile_provider.dart';
 import '../security/session_store.dart';
 import '../printers/printer_auto_print_service.dart';
@@ -205,38 +206,12 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                for (final category in menu.categories.where((c) => c.active)) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(category.name, style: Theme.of(context).textTheme.titleMedium),
-                  ),
-                  for (final item in items.where((i) => i.categoryId == category.id))
-                    Card(
-                      child: ListTile(
-                        title: Text(item.name),
-                        subtitle: Text(_money(item.displayPrice)),
-                        trailing: IconButton(
-                          onPressed: _sending ? null : () => _add(item),
-                          icon: const Icon(Icons.add_circle_outline_rounded),
-                        ),
-                      ),
-                    ),
-                ],
-                for (final item in items.where((i) => i.categoryId.isEmpty))
-                  Card(
-                    child: ListTile(
-                      title: Text(item.name),
-                      subtitle: Text(_money(item.displayPrice)),
-                      trailing: IconButton(
-                        onPressed: _sending ? null : () => _add(item),
-                        icon: const Icon(Icons.add_circle_outline_rounded),
-                      ),
-                    ),
-                  ),
-              ],
+            child: MenuCatalogGrid(
+              categories: menu.categories.where((c) => c.active).toList(),
+              items: items,
+              priceFor: (item) => item.displayPrice,
+              onItemTap: _sending ? (_) {} : _add,
+              formatPrice: _money,
             ),
           ),
           if (_cart.isEmpty && _lastShareText != null)
