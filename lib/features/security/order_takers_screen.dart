@@ -49,6 +49,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
       text: item?['display_name'] as String? ?? '',
     );
     final password = TextEditingController();
+    final username = TextEditingController();
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -63,6 +64,12 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
               decoration: const InputDecoration(labelText: 'Name', hintText: 'e.g. Ali — Waiter'),
             ),
             if (item == null) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: username,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'Login username'),
+              ),
               const SizedBox(height: 10),
               TextField(
                 controller: password,
@@ -94,7 +101,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
           final orderTakerRoles = roles.where((role) => role['name'] == 'Order Taker').toList();
           if (orderTakerRoles.isEmpty) throw StateError('Order Taker role setup nahi mila.');
           await _repository!.addUser(
-            _branchId!, controller.text, password.text,
+            _branchId!, controller.text, username.text, password.text,
             orderTakerRoles.first['id'] as String,
           );
         } else {
@@ -116,6 +123,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
       }
     }
     controller.dispose();
+    username.dispose();
     password.dispose();
   }
 
@@ -176,7 +184,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
                             child: Icon(active ? Icons.person_rounded : Icons.person_off_rounded),
                           ),
                           title: Text(item['display_name'] as String),
-                          subtitle: Text(active ? 'Active' : 'Inactive'),
+                          subtitle: Text('@${item['username'] ?? ''} • ${active ? 'Active' : 'Inactive'}'),
                           trailing: PopupMenuButton<String>(
                             enabled: !_busy,
                             onSelected: (value) {

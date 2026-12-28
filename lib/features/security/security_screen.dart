@@ -29,15 +29,16 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
   finally{if(mounted)setState(()=>busy=false);}
  }
  Future<void> addStaff() async{
-  final name=TextEditingController(),password=TextEditingController();String? roleId=roles.isEmpty?null:roles.first['id'] as String;
+  final name=TextEditingController(),username=TextEditingController(),password=TextEditingController();String? roleId=roles.isEmpty?null:roles.first['id'] as String;
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,ss)=>AlertDialog(
    title:const Text('Add staff'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-    TextField(controller:name,decoration:const InputDecoration(labelText:'Staff name')),
+    TextField(controller:name,decoration:const InputDecoration(labelText:'Full name')),
+    TextField(controller:username,autocorrect:false,decoration:const InputDecoration(labelText:'Login username')),
     TextField(controller:password,obscureText:true,keyboardType:TextInputType.visiblePassword,maxLength:64,decoration:const InputDecoration(labelText:'Initial password (8–64 characters)')),
     DropdownButtonFormField<String>(value:roleId,decoration:const InputDecoration(labelText:'Role'),
      items:roles.map((r)=>DropdownMenuItem(value:r['id'] as String,child:Text(r['name'] as String))).toList(),onChanged:(v)=>ss(()=>roleId=v)),
    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Create'))])));
-  if(ok==true&&roleId!=null)await run(()=>repo!.addUser(branchId!,name.text,password.text,roleId!));name.dispose();password.dispose();
+  if(ok==true&&roleId!=null)await run(()=>repo!.addUser(branchId!,name.text,username.text,password.text,roleId!));name.dispose();username.dispose();password.dispose();
  }
  Future<void> resetPin(Map<String,Object?> user) async{
   final password=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -77,7 +78,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
     const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('Password security'),subtitle:Text('Staff passwords are stored as salted cryptographic hashes, not plain text.'))),
     if(staff.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('No staff accounts yet. Add staff to get started.')),
     ...staff.map((u)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(u['display_name'] as String),
-     subtitle:Text((u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
+     subtitle:Text('@'+(u['username']??'').toString()+' • '+(u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='password')resetPin(u);if(v=='toggle')run(()=>repo!.active(branchId!,u['id'] as String,(u['is_active'] as int)!=1));},
       itemBuilder:(_)=>[const PopupMenuItem(value:'password',child:Text('Reset password')),PopupMenuItem(value:'toggle',child:Text((u['is_active'] as int)==1?'Deactivate':'Activate'))])))),
    ])),

@@ -1,7 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 class DatabaseMigrations {
-  static const int latestVersion = 6;
+  static const int latestVersion = 7;
 
   static Future<void> upgrade(
     DatabaseExecutor database,
@@ -49,6 +49,15 @@ class DatabaseMigrations {
         UNIQUE(bill_id, order_id), UNIQUE(order_id)
       )''');
       await database.execute('INSERT OR IGNORE INTO bill_orders (id, bill_id, order_id) SELECT lower(hex(randomblob(16))), id, order_id FROM bills');
+    }
+    if (oldVersion < 7 && newVersion >= 7) {
+      await database.execute('ALTER TABLE users ADD COLUMN username TEXT');
+      await database.execute("""
+        UPDATE users
+        SET username = lower(replace(trim(display_name), ' ', '_')) || '_' || substr(id, 1, 4)
+        WHERE username IS NULL OR trim(username) = ''
+      """);
+      await database.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_branch_username ON users(branch_id, username)');
     }
   }
 }
