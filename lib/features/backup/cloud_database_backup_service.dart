@@ -105,11 +105,18 @@ class CloudDatabaseBackupService {
   }) async {
     await _requireOwner(businessId);
     final snapshot = await _backups(businessId)
-        .orderBy('createdAt', descending: true)
-        .limit(20)
+        .where('branchId', isEqualTo: branchId)
         .get();
-    return snapshot.docs
-        .where((doc) => doc.data()['status'] == 'ready' && doc.data()['branchId'] == branchId)
+    final ready = snapshot.docs
+        .where((doc) => doc.data()['status'] == 'ready')
+        .toList()
+      ..sort((a, b) {
+        final aTime = a.data()['createdAt'];
+        final bTime = b.data()['createdAt'];
+        if (aTime is! Timestamp || bTime is! Timestamp) return 0;
+        return bTime.compareTo(aTime);
+      });
+    return ready.take(20)
         .map((doc) => {'id': doc.id, ...doc.data()})
         .toList();
   }
