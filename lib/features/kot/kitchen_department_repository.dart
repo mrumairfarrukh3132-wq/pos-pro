@@ -38,7 +38,7 @@ class KitchenDepartmentRepository {
     final rows = await database.raw.rawQuery('''
       SELECT d.id, d.name, d.printer_profile_id, p.name AS printer_name
       FROM kitchen_departments d
-      LEFT JOIN printer_profiles p ON p.id = d.printer_profile_id
+      LEFT JOIN printer_profiles p ON p.id = d.printer_profile_id AND p.branch_id = d.branch_id AND p.is_active = 1
       WHERE d.branch_id = ?
       ORDER BY d.name COLLATE NOCASE
     ''', [branch]);
@@ -77,12 +77,13 @@ class KitchenDepartmentRepository {
       );
       if (matches.isEmpty) throw ArgumentError('Choose an active KOT printer.');
     }
-    await database.raw.update(
+    final changed = await database.raw.update(
       'kitchen_departments',
       {'printer_profile_id': printerProfileId},
       where: 'id = ? AND branch_id = ?',
       whereArgs: [departmentId, branch],
     );
+    if (changed != 1) throw StateError('Kitchen department was not found in the active branch.');
   }
 
   Future<void> save({String? id, required String name}) async {
