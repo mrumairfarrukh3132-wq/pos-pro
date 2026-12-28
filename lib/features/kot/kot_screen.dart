@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import 'kot_repository.dart';
 import '../../core/widgets/pos_navigation.dart';
+import '../../core/widgets/pos_motion.dart';
 import '../security/session_store.dart';
 
 class KotScreen extends ConsumerStatefulWidget {
@@ -108,19 +109,14 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                                       ?.copyWith(fontWeight: FontWeight.bold),
                                 ),
                               ),
-                              Chip(label: Text(status.toUpperCase())),
+                              AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: Chip(key: ValueKey(status), label: Text(status.toUpperCase()))),
                             ]),
                             Text(
                               '${ticket['department_name'] ?? 'Kitchen'} • $orderType${tableName == null ? '' : ' • Table $tableName'}',
                             ),
                             Text('Order placed: ${ticket['order_opened_at']} • KOT sent: ${ticket['sent_at'] ?? createdAt}'),
-                            Text(
-                              'Waiting: ${_age(createdAt)}',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                            Row(children: [Text('Waiting: '), NumberOdometer(value: _age(createdAt), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600))]),
+                            Text('Order taker: ${ticket['order_taker_name'] ?? 'Staff'}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
                             const Divider(),
                             ...items.map((item) {
                               final qty = (item['qty_milli'] as int) / 1000;
@@ -157,11 +153,35 @@ class _KotScreenState extends ConsumerState<KotScreen> {
                             }),
                             const SizedBox(height: 8),
                             Row(children: [
-                              const Spacer(),
-                              FilledButton(
-                                onPressed: () => _changeStatus(id, nextStatus),
-                                child: Text(nextLabel),
-                              ),
+                              Expanded(child: DropdownButtonFormField<String>(
+                                value: status,
+                                decoration: const InputDecoration(labelText: 'KOT status', isDense: true, border: OutlineInputBorder()),
+                                items: const [
+                                  DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                                  DropdownMenuItem(value: 'preparing', child: Text('Preparing')),
+                                  DropdownMenuItem(value: 'ready', child: Text('Ready')),
+                                  DropdownMenuItem(value: 'served', child: Text('Served')),
+                                  DropdownMenuItem(value: 'cancelled', child: Text('Cancelled')),
+                                ],
+                                onChanged: (value) async {
+                                  if (value == null || value == status) return;
+                                  if (value == 'cancelled') {
+                                    final ok = await showDialog<bool>(context: context, builder: (d) => AlertDialog(
+                                      title: const Text('Cancel KOT?'),
+                                      content: const Text('Ye ticket kitchen queue se cancel ho jayega.'),
+                                      actions: [
+                                        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Back')),
+                                        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Cancel KOT')),
+                                      ],
+                                    ));
+                                    if (ok != true) return;
+                                  }
+                                  try { await _changeStatus(id, value); }
+                                  catch (error) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Status update nahi hua: $error'))); }
+                                },
+                              )),
+                              const SizedBox(width: 8),
+                              IconButton.filled(onPressed: () => _changeStatus(id, nextStatus), icon: const Icon(Icons.arrow_forward_rounded), tooltip: nextLabel),
                             ]),
                           ],
                         ),

@@ -87,6 +87,7 @@ class OrderEntryRepository {
         'table_id': tableId,
         'customer_id': customerId,
         'order_taker_id': takerRows.isEmpty ? null : takerRows.first['id'],
+        'created_by': userId,
         'status': 'open',
         'opened_at': now,
         'updated_at': now,

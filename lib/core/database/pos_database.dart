@@ -15,7 +15,7 @@ class PosDatabase {
   String get path => _db.path;
   bool _closed = false;
 
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
@@ -170,6 +170,7 @@ class PosDatabase {
       order_no INTEGER NOT NULL, order_type TEXT NOT NULL, table_id TEXT REFERENCES dining_tables(id) ON DELETE RESTRICT,
       customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT,
       order_taker_id TEXT REFERENCES order_takers(id) ON DELETE RESTRICT,
+      created_by TEXT REFERENCES users(id) ON DELETE RESTRICT,
       status TEXT NOT NULL DEFAULT 'open', source TEXT NOT NULL DEFAULT 'pos', opened_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       UNIQUE(branch_id, order_no)
     )''',

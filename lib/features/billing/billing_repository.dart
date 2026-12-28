@@ -142,7 +142,7 @@ class BillingRepository {
       final billNo = billRows.first['next_no']! as int;
       await txn.insert('orders', {
         'id': orderId, 'branch_id': branchId, 'order_no': orderNo,
-        'order_type': orderType, 'source': 'pos', 'table_id': tableId, 'customer_id': customerId, 'status': 'open',
+        'order_type': orderType, 'source': 'pos', 'table_id': tableId, 'customer_id': customerId, 'created_by': cashierUserId, 'status': 'open',
         'opened_at': now, 'updated_at': now,
       });
       final status = paymentMinor == 0 ? 'unpaid' : paymentMinor == total ? 'paid' : 'partial';
@@ -369,7 +369,9 @@ class BillingRepository {
     required String shiftId,
     required String userId,
     required List<({String method, int amountMinor})> payments,
+    int discountMinor = 0,
   }) async {
+    if (discountMinor < 0) throw ArgumentError('Discount invalid hai.');
     if (payments.isEmpty || payments.every((payment) => payment.amountMinor == 0)) {
       throw ArgumentError('Payment amount enter karein.');
     }
@@ -504,6 +506,28 @@ class BillingRepository {
         }
       }
 
+      if (discountMinor > 0) {
+        final discountPermission = await txn.rawQuery("""
+          SELECT 1 FROM user_roles ur
+          JOIN role_permissions rp ON rp.role_id=ur.role_id
+          JOIN permissions p ON p.id=rp.permission_id
+          WHERE ur.user_id=? AND p.code='sales.discount' LIMIT 1
+        """, [userId]);
+        if (discountPermission.isEmpty) throw StateError('Aapko discount dene ki permission nahi hai.');
+        if (discountMinor >= total) throw ArgumentError('Discount bill total se kam hona chahiye.');
+        final billRows = await txn.query('bills', where: 'id=?', whereArgs: [billId], limit: 1);
+        final previousDiscount = billRows.first['discount_minor'] as int;
+        total -= discountMinor;
+        await txn.update('bills', {
+          'discount_minor': previousDiscount + discountMinor,
+          'total_minor': total,
+        }, where: 'id=?', whereArgs: [billId]);
+        await txn.insert('bill_adjustments', {
+          'id': _uuid.v4(), 'bill_id': billId, 'type': 'discount',
+          'amount_minor': discountMinor, 'reason': 'Discount at pending-order settlement',
+          'approved_by': userId, 'created_at': now,
+        });
+      }
       final paidRows = await txn.rawQuery("""
         SELECT COALESCE(SUM(amount_minor),0) AS paid
         FROM payments WHERE bill_id=? AND status='captured'
@@ -560,6 +584,87 @@ class BillingRepository {
       return CheckoutResult(
         billId: billId, orderId: orderIds.first, billNo: billNo,
         totalMinor: total, paidMinor: paidNow, status: status);
+    });
+  }
+
+  Future<void> cancelOpenOrder({
+    required String branchId,
+    required String orderId,
+    required String userId,
+    required String reason,
+  }) async {
+    if (reason.trim().length < 3) throw ArgumentError('Cancellation reason likhein.');
+    final now = DateTime.now().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      final permission = await txn.rawQuery("""
+        SELECT 1 FROM user_roles ur
+        JOIN role_permissions rp ON rp.role_id=ur.role_id
+        JOIN permissions p ON p.id=rp.permission_id
+        JOIN users u ON u.id=ur.user_id
+        WHERE ur.user_id=? AND u.branch_id=? AND u.is_active=1
+          AND p.code='sales.cancel' LIMIT 1
+      """, [userId, branchId]);
+      if (permission.isEmpty) throw StateError('Aapko order cancel karne ki permission nahi hai.');
+      final selectedRows = await txn.query('orders',
+        where: "id=? AND branch_id=? AND status='open'",
+        whereArgs: [orderId, branchId], limit: 1);
+      if (selectedRows.isEmpty) throw StateError('Pending order nahi mila.');
+      final tableId = selectedRows.first['table_id'] as String?;
+      final orders = tableId == null ? selectedRows : await txn.query('orders',
+        where: "branch_id=? AND table_id=? AND status='open'",
+        whereArgs: [branchId, tableId], orderBy: 'opened_at ASC');
+      final orderIds = orders.map((row) => row['id'] as String).toList();
+      final placeholders = List.filled(orderIds.length, '?').join(',');
+      final payments = await txn.rawQuery("""
+        SELECT COALESCE(SUM(p.amount_minor),0) AS paid
+        FROM payments p JOIN bill_orders bo ON bo.bill_id=p.bill_id
+        WHERE bo.order_id IN ($placeholders) AND p.status='captured'
+      """, orderIds);
+      if ((payments.first['paid'] as num).toInt() > 0) {
+        throw StateError('Payment receive ho chuki hai; refund workflow use karein.');
+      }
+      final tickets = await txn.query('kot_tickets',
+        where: 'order_id IN ($placeholders)', whereArgs: orderIds);
+      final ticketIds = tickets.map((row) => row['id'] as String).toList();
+      for (final ticketId in ticketIds) {
+        await txn.update('kot_tickets', {'status': 'cancelled'},
+          where: 'id=?', whereArgs: [ticketId]);
+        await txn.update('kot_items', {'status': 'cancelled'},
+          where: 'kot_ticket_id=?', whereArgs: [ticketId]);
+      }
+      await txn.update('bills', {'status': 'cancelled', 'posted_at': now},
+        where: "id IN (SELECT bill_id FROM bill_orders WHERE order_id IN ($placeholders)) AND status!='paid'",
+        whereArgs: orderIds);
+      await txn.update('orders', {'status': 'cancelled', 'updated_at': now},
+        where: 'id IN ($placeholders)', whereArgs: orderIds);
+      if (tableId != null) {
+        final remaining = await txn.query('orders',
+          where: "table_id=? AND status='open'", whereArgs: [tableId], limit: 1);
+        if (remaining.isEmpty) {
+          await txn.update('dining_tables', {'status': 'free'},
+            where: 'id=?', whereArgs: [tableId]);
+        }
+      }
+      for (final id in orderIds) {
+        await txn.insert('audit_logs', {
+          'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': userId,
+          'action': 'order_cancelled', 'entity_type': 'order', 'entity_id': id,
+          'reason': reason.trim(), 'created_at': now,
+        });
+      }
+      await SyncOutbox.enqueue(txn, branchId: branchId,
+        aggregateType: 'orders_cancelled', aggregateId: orderIds.first,
+        tables: {
+          'orders': await txn.query('orders', where: 'id IN ($placeholders)', whereArgs: orderIds),
+          'kot_tickets': await txn.query('kot_tickets', where: 'order_id IN ($placeholders)', whereArgs: orderIds),
+          'kot_items': ticketIds.isEmpty ? <Map<String,Object?>>[] : await txn.query(
+            'kot_items', where: 'kot_ticket_id IN (${List.filled(ticketIds.length, '?').join(',')})',
+            whereArgs: ticketIds),
+          'bills': await txn.rawQuery(
+            'SELECT b.* FROM bills b JOIN bill_orders bo ON bo.bill_id=b.id WHERE bo.order_id IN ($placeholders)',
+            orderIds),
+          if (tableId != null) 'dining_tables': await txn.query('dining_tables', where: 'id=?', whereArgs: [tableId]),
+        });
     });
   }
 

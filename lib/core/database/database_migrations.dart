@@ -1,7 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 class DatabaseMigrations {
-  static const int latestVersion = 7;
+  static const int latestVersion = 8;
 
   static Future<void> upgrade(
     DatabaseExecutor database,
@@ -58,6 +58,15 @@ class DatabaseMigrations {
         WHERE username IS NULL OR trim(username) = ''
       """);
       await database.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_branch_username ON users(branch_id, username)');
+    }
+    if (oldVersion < 8 && newVersion >= 8) {
+      await database.execute('ALTER TABLE orders ADD COLUMN created_by TEXT REFERENCES users(id) ON DELETE RESTRICT');
+      await database.execute('''
+        UPDATE orders SET created_by = (
+          SELECT ot.user_id FROM order_takers ot
+          WHERE ot.id = orders.order_taker_id
+        ) WHERE created_by IS NULL
+      ''');
     }
   }
 }

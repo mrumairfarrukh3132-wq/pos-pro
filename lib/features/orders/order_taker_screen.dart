@@ -8,6 +8,7 @@ import '../billing/billing_repository.dart';
 import '../menu/menu_repository.dart';
 import '../settings/restaurant_profile_provider.dart';
 import '../security/session_store.dart';
+import '../printers/printer_auto_print_service.dart';
 import '../../core/widgets/pos_navigation.dart';
 import 'order_entry_repository.dart';
 
@@ -20,6 +21,7 @@ class OrderTakerScreen extends ConsumerStatefulWidget {
 class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
   MenuData? _menu;
   OrderEntryRepository? _repository;
+  PrinterAutoPrintService? _printerService;
   List<Map<String, Object?>> _tables = [];
   String? _tableId;
   String? _userId;
@@ -60,6 +62,7 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
         _tables = tables;
         _userId = userId;
         _repository = OrderEntryRepository(db);
+        _printerService = PrinterAutoPrintService(db);
         _loading = false;
         _error = null;
       });
@@ -136,10 +139,13 @@ class _OrderTakerScreenState extends ConsumerState<OrderTakerScreen> {
         _tableId = null;
         _sending = false;
       });
+      final printWarnings = await _printerService?.printAfterOrder(_menu!.branchId, orderNo) ?? const <String>[];
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Order #$orderNo kitchen ko send ho gaya.')),
+        SnackBar(content: Text(printWarnings.isEmpty
+          ? 'Order #$orderNo kitchen ko send aur KOT print ho gaya.'
+          : 'Order #$orderNo kitchen ko send ho gaya. ${printWarnings.join(' • ')}')),
       );
     } catch (error) {
       if (mounted) {
