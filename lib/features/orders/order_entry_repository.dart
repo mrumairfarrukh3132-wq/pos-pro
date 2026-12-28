@@ -54,7 +54,7 @@ class OrderEntryRepository {
         final tableRows = await txn.rawQuery("""
           SELECT t.id FROM dining_tables t
           JOIN halls h ON h.id = t.hall_id
-          WHERE t.id = ? AND h.branch_id = ? AND t.status != 'cleaning'
+          WHERE t.id = ? AND h.branch_id = ? AND t.is_active = 1 AND t.status != 'cleaning'
           LIMIT 1
         """, [tableId, branchId]);
         if (tableRows.isEmpty) throw StateError('Selected table is unavailable or belongs to another branch.');

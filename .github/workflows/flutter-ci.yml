@@ -2,9 +2,9 @@ name: POS PRO Flutter CI
 
 on:
   push:
-    branches: [main, phase-23-cloud-sync-pairing-backup]
+    branches: [main, phase-23-cloud-sync-pairing-backup, phase-27-simple-halls-table-count]
   pull_request:
-    branches: [main, phase-21-owner-passwords-motion, phase-22-firebase-foundation]
+    branches: [main, phase-21-owner-passwords-motion, phase-22-firebase-foundation, phase-26-touch-pos-menu]
   workflow_dispatch:
 
 jobs:
