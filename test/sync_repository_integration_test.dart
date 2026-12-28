@@ -174,6 +174,46 @@ void main() {
     expect((await raw.query('categories')).single['id'], 'category-2');
   });
 
+  test('retries child events after their parent arrives later in the same batch', () async {
+    final childPayload = {
+      'schemaVersion': 1,
+      'branchId': 'branch-1',
+      'tables': {
+        'menu_items': [
+          {
+            'id': 'item-after-parent',
+            'branch_id': 'branch-1',
+            'category_id': 'category-after-parent',
+            'name': 'Tea',
+          },
+        ],
+      },
+    };
+    final parentPayload = {
+      'schemaVersion': 1,
+      'branchId': 'branch-1',
+      'tables': {
+        'categories': [
+          {
+            'id': 'category-after-parent',
+            'branch_id': 'branch-1',
+            'name': 'Drinks',
+          },
+        ],
+      },
+    };
+    final accepted = await repository.acceptTransportEvents(
+      'remote-device',
+      'branch-1',
+      [
+        event('event-child-first', childPayload),
+        event('event-parent-second', parentPayload),
+      ],
+    );
+    expect(accepted.toSet(), {'event-child-first', 'event-parent-second'});
+    expect((await raw.query('menu_items')).single['category_id'], 'category-after-parent');
+  });
+
   test('waits for missing synced parent instead of dropping optional relationship', () async {
     final payload = {
       'schemaVersion': 1,
