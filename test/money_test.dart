@@ -14,6 +14,19 @@ void main() {
     test('formats paisa', () {
       expect(const Money.fromMinor(105).formatPkr(), 'Rs 1.05');
     });
+
+    test('parses decimal amounts exactly into paisa', () {
+      expect(Money.parseMinorUnits('12.30'), 1230);
+      expect(Money.parseMinorUnits('1,234.56'), 123456);
+      expect(Money.parseScaled('1.125', decimalPlaces: 3), 1125);
+      expect(Money.parseMinorUnits('0'), 0);
+    });
+
+    test('rejects precision loss and invalid money input', () {
+      expect(() => Money.parseMinorUnits('1.239'), throwsFormatException);
+      expect(() => Money.parseMinorUnits('-1.00'), throwsFormatException);
+      expect(() => Money.parseMinorUnits('abc'), throwsFormatException);
+    });
   });
 
   group('ShiftCashCalculator', () {
