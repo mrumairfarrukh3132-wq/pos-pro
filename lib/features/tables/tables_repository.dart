@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
+import '../../core/database/active_branch.dart';
 
 class DiningHall {
   const DiningHall(this.id, this.name, this.tableCount);
@@ -22,9 +23,7 @@ class TablesRepository {
 
   Future<TablesData> load() async {
     final db = database.raw;
-    final branches = await db.query('branches', limit: 1);
-    if (branches.isEmpty) throw StateError('Restaurant profile is not initialized.');
-    final branchId = branches.first['id']! as String;
+    final branchId = await ActiveBranch.resolve(database);
     final rows = await db.query(
       'halls',
       columns: ['id', 'name', 'table_count'],
