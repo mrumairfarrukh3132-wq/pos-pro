@@ -23,7 +23,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     directory = await Directory.systemTemp.createTemp('pos-pro-cancel-stock-');
     raw = await openDatabase(
-      '\${directory.path}/cancel.db',
+      '${directory.path}/cancel.db',
       version: PosDatabase.schemaVersion,
       onCreate: (db, version) => PosDatabase.createSchemaForTesting(db),
     );
