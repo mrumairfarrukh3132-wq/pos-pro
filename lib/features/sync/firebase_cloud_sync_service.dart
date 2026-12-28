@@ -179,6 +179,11 @@ class FirebaseCloudSyncService {
     required SyncRepository repository,
   }) async {
     await _requireMember(businessId, branchId);
+    await repository.enqueueLoggedChanges(
+      deviceId: localDeviceId,
+      branchId: branchId,
+      limit: 100,
+    );
     final events = await repository.pending(localDeviceId, limit: 100);
     final uid = _uid;
     if (events.isNotEmpty) {

@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'database_migrations.dart';
+import 'sync_change_tracking.dart';
 
 class PosDatabase {
   PosDatabase._(this._db);
@@ -15,7 +16,7 @@ class PosDatabase {
   String get path => _db.path;
   bool _closed = false;
 
-  static const int schemaVersion = 10;
+  static const int schemaVersion = 11;
   static Future<PosDatabase>? _instance;
 
   static Future<PosDatabase> open() {
@@ -38,6 +39,7 @@ class PosDatabase {
           batch.execute(statement);
         }
         await batch.commit(noResult: true);
+        await SyncChangeTracking.install(database);
       },
       onUpgrade: (database, oldVersion, newVersion) async {
         await DatabaseMigrations.upgrade(database, oldVersion, newVersion);

@@ -12,10 +12,11 @@ class SyncRepository {
   final PosDatabase database;
   static const _uuid = Uuid();
   static const _domainTables = <String>{
-    'menu_items', 'halls', 'orders', 'order_items', 'order_item_modifiers', 'bills', 'bill_items',
+    'businesses', 'branches', 'app_settings', 'categories', 'menu_items', 'item_variants', 'modifier_groups', 'modifiers', 'item_prices', 'halls', 'orders', 'order_items', 'order_item_modifiers', 'bills', 'bill_items',
     'bill_adjustments', 'bill_orders', 'payments', 'kot_tickets', 'kot_items',
     'ingredients', 'stock_movements', 'purchase_orders', 'purchase_lines',
     'suppliers', 'expenses', 'expense_categories', 'recipes', 'recipe_lines',
+    'order_takers', 'kitchen_departments', 'printer_profiles', 'cash_drawers', 'refunds',
     'customers', 'loyalty_transactions', 'dining_tables',
   };
 
@@ -89,6 +90,60 @@ class SyncRepository {
   }
 
   Future<List<Map<String, Object?>>> pending(String deviceId, {int limit = 100}) => database.raw.query('sync_outbox', where: 'device_id=? AND synced_at IS NULL', whereArgs: [deviceId], orderBy: 'created_at', limit: limit.clamp(1, 500));
+
+  /// Converts SQLite trigger records into durable outbox events. Each event
+  /// carries the exact row image at mutation time, so hard deletes are retained.
+  Future<int> enqueueLoggedChanges({
+    required String deviceId,
+    required String branchId,
+    int limit = 100,
+  }) async {
+    return database.transaction((txn) async {
+      final changes = await txn.query(
+        'sync_change_log',
+        where: 'branch_id = ? AND synced_at IS NULL',
+        whereArgs: [branchId],
+        orderBy: 'created_at, rowid',
+        limit: limit.clamp(1, 250),
+      );
+      final now = DateTime.now().toUtc().toIso8601String();
+      for (final change in changes) {
+        final table = change['table_name']! as String;
+        if (!_domainTables.contains(table)) {
+          throw FormatException('Sync table is not allowed: $table');
+        }
+        final row = jsonDecode(change['payload_json']! as String);
+        if (row is! Map<String, dynamic> || row['id'] is! String) {
+          throw const FormatException('Local sync change row is invalid.');
+        }
+        final operation = change['operation'] as String;
+        final payload = <String, Object?>{
+          'schemaVersion': 1,
+          'branchId': branchId,
+          'tables': operation == 'upsert'
+              ? <String, Object?>{table: <Object?>[row]}
+              : <String, Object?>{},
+          if (operation == 'delete')
+            'deletions': <Object?>[
+              <String, Object?>{'table': table, 'row': row},
+            ],
+        };
+        await txn.insert('sync_outbox', {
+          'id': _uuid.v4(),
+          'device_id': deviceId,
+          'event_uuid': _uuid.v4(),
+          'aggregate_type': table,
+          'aggregate_id': row['id'],
+          'payload_json': jsonEncode(payload),
+          'created_at': now,
+          'retry_count': 0,
+        });
+        await txn.update('sync_change_log', {'synced_at': now},
+          where: 'id = ?', whereArgs: [change['id']]);
+      }
+      return changes.length;
+    });
+  }
 
   Future<void> markSynced(Iterable<String> eventIds) async {
     final ids = eventIds.toList();
@@ -178,9 +233,11 @@ class SyncRepository {
       if (payload['branchId'] != branchId) continue;
       try {
         await database.transaction((txn) async {
+        await _setApplyingRemote(txn, true);
         final conflict = await _applySnapshot(
           txn, branchId, payload, allowOverwrite: false,
         );
+        await _setApplyingRemote(txn, false);
         if (conflict != null) {
           await txn.insert('sync_conflicts', {
             'id': _uuid.v4(), 'event_uuid': eventId,
@@ -211,10 +268,12 @@ class SyncRepository {
     required bool allowOverwrite,
   }) async {
     if (payload['schemaVersion'] != 1 || payload['branchId'] != branchId ||
-        payload['tables'] is! Map) {
+        payload['tables'] is! Map ||
+        (payload['deletions'] != null && payload['deletions'] is! List)) {
       throw const FormatException('Sync snapshot version/branch invalid hai.');
     }
     final tables = Map<String, dynamic>.from(payload['tables'] as Map);
+    final rawDeletions = (payload['deletions'] as List?) ?? const [];
     final prepared = <String, List<Map<String, Object?>>>{};
     for (final entry in tables.entries) {
       if (!_domainTables.contains(entry.key) || entry.value is! List) {
@@ -243,6 +302,19 @@ class SyncRepository {
       }
     }
 
+    final deletions = <Map<String, Object?>>[];
+    for (final raw in rawDeletions) {
+      if (raw is! Map || raw['table'] is! String || raw['row'] is! Map) {
+        throw const FormatException('Invalid sync deletion record.');
+      }
+      final table = raw['table'] as String;
+      final row = Map<String, Object?>.from(raw['row'] as Map);
+      if (!_domainTables.contains(table) || row['id'] is! String) {
+        throw const FormatException('Sync deletion table/ID is not allowed.');
+      }
+      deletions.add({'table': table, 'row': row});
+    }
+
     // Preflight all rows before writing anything: conflicts never partially apply a batch.
     for (final entry in prepared.entries) {
       for (final row in entry.value) {
@@ -250,6 +322,19 @@ class SyncRepository {
         if (local.isNotEmpty && !_sameRow(local.first, row) && !allowOverwrite) {
           return {'local': local.first, 'remote': row, 'table': entry.key};
         }
+      }
+    }
+
+    for (final deletion in deletions) {
+      final table = deletion['table']! as String;
+      final row = deletion['row']! as Map<String, Object?>;
+      final local = await txn.query(table, where: 'id = ?', whereArgs: [row['id']], limit: 1);
+      if (local.isEmpty) continue;
+      if (!await _belongsToBranch(txn, table, local.first, branchId, prepared)) {
+        throw const FormatException('Cross-branch sync deletion rejected.');
+      }
+      if (!allowOverwrite && !_sameRow(local.first, row)) {
+        return {'local': local.first, 'remote': {'deletion': deletion}, 'table': table};
       }
     }
 
@@ -264,6 +349,11 @@ class SyncRepository {
           await txn.update(entry.key, row, where: 'id = ?', whereArgs: [original['id']]);
         }
       }
+    }
+    for (final deletion in deletions) {
+      final table = deletion['table']! as String;
+      final row = deletion['row']! as Map<String, Object?>;
+      await txn.delete(table, where: 'id = ?', whereArgs: [row['id']]);
     }
     return null;
   }
@@ -287,6 +377,42 @@ class SyncRepository {
     }
 
     switch (table) {
+      case 'branches':
+        return row['id'] == branchId;
+      case 'businesses':
+        final branchRows = await txn.query('branches', columns: ['id'],
+          where: 'id = ? AND business_id = ?', whereArgs: [branchId, row['id']], limit: 1);
+        return branchRows.isNotEmpty;
+      case 'app_settings':
+      case 'categories':
+      case 'menu_items':
+      case 'halls':
+      case 'order_takers':
+      case 'customers':
+      case 'kitchen_departments':
+      case 'printer_profiles':
+      case 'ingredients':
+      case 'suppliers':
+      case 'purchase_orders':
+      case 'expense_categories':
+      case 'expenses':
+      case 'orders':
+      case 'cash_drawers':
+      case 'bills':
+        return row['branch_id'] == branchId;
+      case 'item_variants':
+      case 'modifier_groups':
+      case 'item_prices':
+        final item = await find('menu_items', row['item_id']);
+        return item?['branch_id'] == branchId;
+      case 'modifiers':
+        final group = await find('modifier_groups', row['group_id']);
+        if (group == null) return false;
+        final item = await find('menu_items', group['item_id']);
+        return item?['branch_id'] == branchId;
+      case 'refunds':
+        final bill = await find('bills', row['bill_id']);
+        return bill?['branch_id'] == branchId;
       case 'dining_tables':
         final hall = await find('halls', row['hall_id']);
         return hall?['branch_id'] == branchId;
@@ -362,13 +488,28 @@ class SyncRepository {
         where: '$targetColumn = ?', whereArgs: [value], limit: 1);
       if (found.isNotEmpty) continue;
       final columnInfo = columns.firstWhere((c) => c['name'] == column);
-      if ((columnInfo['notnull'] as int) == 0) {
+      if ((columnInfo['notnull'] as int) == 0 &&
+          const {'users', 'shifts'}.contains(targetTable)) {
+        // Staff identities and cash shifts are installation-local by design.
         row[column] = null;
       } else {
+        // Keep the event pending until its synced parent arrives; never
+        // silently detach menu, order, inventory or billing relationships.
         throw StateError('Sync dependency missing: $table.$column references $targetTable.');
       }
     }
     return row;
+  }
+
+  Future<void> _setApplyingRemote(Transaction txn, bool enabled) async {
+    await txn.execute('''CREATE TABLE IF NOT EXISTS sync_control (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      applying_remote INTEGER NOT NULL DEFAULT 0
+    )''');
+    await txn.insert('sync_control', {'id': 1, 'applying_remote': 0},
+      conflictAlgorithm: ConflictAlgorithm.ignore);
+    await txn.update('sync_control', {'applying_remote': enabled ? 1 : 0},
+      where: 'id = ?', whereArgs: [1]);
   }
 
   Future<void> resolveConflict(String conflictId, {required bool useRemote}) async {
@@ -384,7 +525,9 @@ class SyncRepository {
         if (targetBranchId is! String) throw const FormatException('Conflict branch missing hai.');
         final branchRows = await txn.query('branches', columns: ['id'], where: 'id = ?', whereArgs: [targetBranchId], limit: 1);
         if (branchRows.isEmpty) throw StateError('Conflict branch missing hai.');
+        await txn.update('sync_control', {'applying_remote': 1}, where: 'id = ?', whereArgs: [1]);
         final result = await _applySnapshot(txn, targetBranchId, payload, allowOverwrite: true);
+        await txn.update('sync_control', {'applying_remote': 0}, where: 'id = ?', whereArgs: [1]);
         if (result != null) throw StateError('Remote conflict apply nahi ho saka.');
       }
       await txn.update('sync_inbox', {'result': 'applied'},

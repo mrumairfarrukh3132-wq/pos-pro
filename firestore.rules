@@ -95,6 +95,37 @@ service cloud.firestore {
           allow delete: if false;
         }
       }
+
+      match /cloudBackups/{backupId} {
+        allow get, list: if isOwner(businessId);
+        allow create: if isOwner(businessId)
+          && request.resource.data.backupId == backupId
+          && request.resource.data.ownerUid == request.auth.uid
+          && request.resource.data.status == 'uploading'
+          && request.resource.data.branchId is string
+          && exists(/databases/$(database)/documents/businesses/$(businessId)/branches/$(request.resource.data.branchId))
+          && request.resource.data.chunkCount is int
+          && request.resource.data.chunkCount > 0
+          && request.resource.data.chunkCount <= 80
+          && request.resource.data.compressedBytes is int
+          && request.resource.data.compressedBytes <= 25165824;
+        allow update: if isOwner(businessId)
+          && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt']);
+        allow delete: if isOwner(businessId);
+
+        match /chunks/{chunkId} {
+          allow get, list: if isOwner(businessId);
+          allow create, update: if isOwner(businessId)
+            && request.resource.data.backupId == backupId
+            && request.resource.data.index is int
+            && request.resource.data.index >= 0
+            && request.resource.data.data is string
+            && request.resource.data.data.size() <= 500000;
+          allow delete: if isOwner(businessId);
+        }
+      }
     }
   }
 }

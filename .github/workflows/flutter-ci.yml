@@ -7,6 +7,10 @@ on:
     branches: [main, phase-21-owner-passwords-motion, phase-22-firebase-foundation, phase-26-touch-pos-menu, phase-27-simple-halls-table-count, phase-28-customizable-billing-layout, phase-29-remove-demo-data]
   workflow_dispatch:
 
+concurrency:
+  group: pos-pro-flutter-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -20,6 +24,21 @@ jobs:
           cache: true
       - name: Generate Android platform scaffolding
         run: flutter create . --platforms=android --org com.pospro
+      - name: Add Maven Central mirror to reduce dependency rate limits
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          for name in ['android/settings.gradle.kts', 'android/build.gradle.kts']:
+              path = Path(name)
+              if not path.exists():
+                  continue
+              source = path.read_text()
+              if mirror not in source:
+                  source = source.replace('mavenCentral()', mirror + '\n            mavenCentral()')
+                  path.write_text(source)
+                  print(f'Added Maven Central mirror to {name}')
+          PY
       - name: Configure Firebase Android app
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -50,6 +69,8 @@ jobs:
           path = Path('android/app/src/main/AndroidManifest.xml')
           text = path.read_text()
           permissions = '''    <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-feature android:name="android.hardware.camera" android:required="false" />
               <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
               <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -181,7 +202,7 @@ jobs:
               exit 1
             fi
             echo "Build attempt $attempt failed; retrying after a short delay."
-            sleep $((attempt * 30))
+            sleep $((attempt * 60))
           done
       - name: Upload APK
         uses: actions/upload-artifact@v4
