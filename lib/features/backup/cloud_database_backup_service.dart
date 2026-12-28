@@ -7,6 +7,8 @@ import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/database/pos_database.dart';
+
 /// Owner-only SQLite backup stored in Firestore document chunks (no paid
 /// Firebase Storage dependency). Each chunk remains below Firestore's limit.
 class CloudDatabaseBackupService {
@@ -68,7 +70,7 @@ class CloudDatabaseBackupService {
       'ownerUid': _uid,
       'branchId': branchId,
       'status': 'uploading',
-      'schemaVersion': 11,
+      'schemaVersion': PosDatabase.schemaVersion,
       'createdAt': FieldValue.serverTimestamp(),
       'originalBytes': original.length,
       'compressedBytes': compressed.length,
