@@ -113,6 +113,12 @@ class PrinterRepository {
   }
 
   Future<void> delete(String id) async {
-    await database.raw.delete('printer_profiles', where: 'id = ?', whereArgs: [id]);
+    final branch = await branchId();
+    final deleted = await database.raw.delete(
+      'printer_profiles',
+      where: 'id = ? AND branch_id = ?',
+      whereArgs: [id, branch],
+    );
+    if (deleted == 0) throw StateError('Printer profile was not found in the active branch.');
   }
 }
