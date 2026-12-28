@@ -46,3 +46,6 @@ flutter analyze --no-fatal-infos
 flutter test
 flutter build apk --release
 ```
+
+
+Phase 30 adds branch-scoped master/operational record sync with delete events, Android WorkManager scheduling, QR camera scanning, and owner-only chunked Firestore database backups. See `docs/PHASE_30_COMPLETE_SYNC_BACKGROUND_CLOUD_BACKUP.md` for scope and platform limits.
