@@ -17,7 +17,7 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
-  test('upgrades schema v1 through latest v10 and preserves bill links', () async {
+  test('upgrades schema v1 through latest v11 and installs sync change tracking', () async {
     final db = await openDatabase('${temp.path}/legacy.db', version: 1, onCreate: (db, version) async {
       await db.execute('CREATE TABLE branches (id TEXT PRIMARY KEY)');
       await db.execute('CREATE TABLE halls (id TEXT PRIMARY KEY, branch_id TEXT, name TEXT, sort_order INTEGER DEFAULT 0)');
@@ -45,6 +45,8 @@ void main() {
     final itemColumns = (await db.rawQuery('PRAGMA table_info(order_items)')).map((r) => r['name']).toSet();
     final inboxColumns = (await db.rawQuery('PRAGMA table_info(sync_inbox)')).map((r) => r['name']).toSet();
     final profiles = await db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='printer_profiles'");
+    final syncLog = await db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_change_log'");
+    final syncControl = await db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_control'");
     final billOrders = await db.query('bill_orders');
     expect(userColumns, contains('username'));
     expect(menuColumns, containsAll(['kitchen_department_id', 'prep_time_minutes']));
@@ -57,6 +59,8 @@ void main() {
     expect(itemColumns, contains('prep_time_minutes'));
     expect(inboxColumns, containsAll(['payload_json', 'aggregate_type', 'aggregate_id']));
     expect(profiles, hasLength(1));
+    expect(syncLog, hasLength(1));
+    expect(syncControl, hasLength(1));
     expect(billOrders, hasLength(1));
     expect(billOrders.single['bill_id'], 'bill-1');
     expect(billOrders.single['order_id'], 'order-1');
