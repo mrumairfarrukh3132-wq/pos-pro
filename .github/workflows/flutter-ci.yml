@@ -24,6 +24,21 @@ jobs:
           cache: true
       - name: Generate Android platform scaffolding
         run: flutter create . --platforms=android --org com.pospro
+      - name: Add Maven Central mirror to reduce dependency rate limits
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          for name in ['android/settings.gradle.kts', 'android/build.gradle.kts']:
+              path = Path(name)
+              if not path.exists():
+                  continue
+              source = path.read_text()
+              if mirror not in source:
+                  source = source.replace('mavenCentral()', mirror + '\\n            mavenCentral()')
+                  path.write_text(source)
+                  print(f'Added Maven Central mirror to {name}')
+          PY
       - name: Configure Firebase Android app
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
