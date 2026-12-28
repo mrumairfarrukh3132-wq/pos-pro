@@ -72,6 +72,19 @@ class PosDatabase {
     return _db.transaction(action, exclusive: true);
   }
 
+  /// Ensures committed WAL pages are checkpointed before copying the DB file.
+  Future<void> checkpoint() async {
+    final result = await raw.rawQuery('PRAGMA wal_checkpoint(FULL)');
+    if (result.isEmpty) return;
+    final row = result.first;
+    final busy = (row['busy'] as num?)?.toInt() ?? 0;
+    final logFrames = (row['log'] as num?)?.toInt() ?? 0;
+    final checkpointedFrames = (row['checkpointed'] as num?)?.toInt() ?? logFrames;
+    if (busy != 0 || checkpointedFrames < logFrames) {
+      throw StateError('Database backup checkpoint abhi complete nahi hua. Dobara try karein.');
+    }
+  }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
