@@ -19,6 +19,20 @@ class SyncScreen extends ConsumerStatefulWidget {
   @override ConsumerState<SyncScreen> createState() => _SyncScreenState();
 }
 class _SyncScreenState extends ConsumerState<SyncScreen> {
+  bool _isPrivateIpv4(InternetAddress address) {
+    if (address.type != InternetAddressType.IPv4) return false;
+    final bytes = address.rawAddress;
+    final a = bytes[0], b = bytes[1];
+    return a == 10 || (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && b == 168) || (a == 169 && b == 254);
+  }
+
+  int _privateAddressRank(String value) {
+    if (value.startsWith('192.168.')) return 0;
+    if (value.startsWith('10.')) return 1;
+    if (RegExp(r'^172\\.(1[6-9]|2[0-9]|3[0-1])\\.').hasMatch(value)) return 2;
+    return 3;
+  }
   bool busy = false;
   String? error;
   List<Map<String,Object?>> branches = [];
@@ -86,10 +100,13 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
         includeLoopback: false,
       );
       final addresses = interfaces.expand((i) => i.addresses)
-          .where((a) => !a.isLoopback).map((a) => a.address).toList();
-      if (addresses.isEmpty) throw StateError('Wi-Fi/hotspot ka local IP nahi mila.');
+          .where((a) => !a.isLoopback && _isPrivateIpv4(a))
+          .toList()
+        ..sort((a, b) => _privateAddressRank(a.address).compareTo(_privateAddressRank(b.address)));
+      if (addresses.isEmpty) throw StateError('Wi-Fi/hotspot ka private local IP nahi mila.');
+      final address = addresses.first.address;
       _syncServer = server;
-      _hostAddress = 'http://${addresses.first}:${server.port}';
+      _hostAddress = 'http://$address:${server.port}';
       _hostToken = token;
       _hostDeviceName = device['device_name'] as String;
       if (mounted) setState(() => error = null);
@@ -133,7 +150,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
             )).toList(),
             onChanged: (v) { if (v != null) setDialog(() => selectedDevice = v); },
           ),
-          TextField(controller: address, decoration: const InputDecoration(labelText: 'Receiver address (http://IP:8787)')),
+          TextField(controller: address, decoration: const InputDecoration(labelText: 'Receiver address (http://IP:8788)')),
           TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'Pairing token')),
         ])),
         actions: [
