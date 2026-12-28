@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
+import '../orders/menu_catalog_grid.dart';
 import 'billing_repository.dart';
 import '../orders/order_entry_repository.dart';
 import '../security/session_store.dart';
@@ -138,25 +139,25 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 ),
               ),
             const SizedBox(height: 6),
-            Expanded(child: items.isEmpty
-              ? const Center(child: Text('No available menu items for this order type. Add items and prices in Menu Management.'))
-              : ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  children: [
-                    if (categories.isNotEmpty)
-                      ...categories.map((category) {
-                        final categoryItems = items.where((i) => i.categoryId == category.id).toList();
-                        if (categoryItems.isEmpty) return const SizedBox.shrink();
-                        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(category.name, style: Theme.of(context).textTheme.titleMedium)),
-                          ...categoryItems.map(_itemTile),
-                        ]);
-                      }),
-                    ...items.where((i) => i.categoryId.isEmpty).map(_itemTile),
-                  ],
-                )),
-            _cartPanel(),
+            Expanded(child: LayoutBuilder(builder: (context, constraints) {
+              final catalog = items.isEmpty
+                ? const Center(child: Text('No available menu items for this order type. Add items and prices in Menu Management.'))
+                : MenuCatalogGrid(
+                    categories: categories,
+                    items: items,
+                    priceFor: (item) => item.channelPrices[_channel] ?? item.displayPrice,
+                    onItemTap: _addItem,
+                    formatPrice: _format,
+                  );
+              if (constraints.maxWidth >= 760) {
+                return Row(children: [
+                  Expanded(child: catalog),
+                  const SizedBox(width: 10),
+                  SizedBox(width: 320, child: _cartPanel()),
+                ]);
+              }
+              return Column(children: [Expanded(child: catalog), _cartPanel()]);
+            })),
           ]);
         },
       ),
@@ -182,6 +183,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   Future<void> _addItem(MenuItem item) async {
     final defaultPrice = item.channelPrices[_channel] ?? item.displayPrice;
+    if (item.variants.isEmpty && item.addons.isEmpty) {
+      if (defaultPrice <= 0) { _message('${item.name}: price missing hai.'); return; }
+      final index = _cart.indexWhere((line) => line.item.id == item.id && line.variant == null && line.selectedAddons.isEmpty);
+      setState(() {
+        if (index >= 0) { _cart[index].quantity++; }
+        else { _cart.add(CartLine(item: item, unitPriceMinor: defaultPrice)); }
+      });
+      return;
+    }
     String? selectedVariantId = item.variants.isEmpty ? null : item.variants.first.id;
     final selectedAddonIds = <String>{};
     final selection = await showDialog<({String? variantId, List<String> addonIds})>(
