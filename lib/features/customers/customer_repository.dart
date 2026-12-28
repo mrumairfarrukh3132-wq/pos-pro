@@ -15,7 +15,7 @@ class CustomerRepository {
     final q = search.trim();
     return database.raw.rawQuery('''
       SELECT c.*, COALESCE((SELECT COUNT(*) FROM bills b JOIN orders o ON o.id=b.order_id
-        WHERE o.customer_id=c.id AND b.status != 'void'),0) AS visit_count,
+        WHERE o.customer_id=c.id AND b.status NOT IN ('void', 'cancelled')),0) AS visit_count,
         COALESCE((SELECT SUM(p.amount_minor) FROM payments p
         JOIN bills b ON b.id=p.bill_id JOIN orders o ON o.id=b.order_id
         WHERE o.customer_id=c.id AND p.status='captured'),0) AS lifetime_spend
