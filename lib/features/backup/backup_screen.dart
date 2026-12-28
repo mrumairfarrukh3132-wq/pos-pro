@@ -78,7 +78,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     try {
       final profile = await ref.read(restaurantProfileProvider.future);
       final service = CloudDatabaseBackupService();
-      final backups = await service.listBackups(profile.businessId);
+      final backups = await service.listBackups(businessId: profile.businessId, branchId: profile.branchId);
       if (!mounted) return;
       if (backups.isEmpty) {
         _setMessage('Is restaurant ke liye koi cloud backup available nahi.');
