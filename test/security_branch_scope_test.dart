@@ -105,6 +105,37 @@ void main() {
     expect(await security.hasPermission('branch-b', 'user-b', 'dashboard.view'), isTrue);
   });
 
+  test('the last active owner cannot be deactivated', () async {
+    await expectLater(
+      security.active('branch-a', 'user-a', false),
+      throwsStateError,
+    );
+    final rows = await raw.query(
+      'users',
+      columns: ['is_active'],
+      where: 'id = ?',
+      whereArgs: ['user-a'],
+    );
+    expect(rows.single['is_active'], 1);
+  });
+
+  test('inactive owner is recoverable when no active staff remain', () async {
+    await raw.update(
+      'users',
+      {'is_active': 0},
+      where: 'branch_id = ?',
+      whereArgs: ['branch-a'],
+    );
+    await security.ensureDefaults('branch-a');
+    final rows = await raw.query(
+      'users',
+      columns: ['is_active'],
+      where: 'id = ?',
+      whereArgs: ['user-a'],
+    );
+    expect(rows.single['is_active'], 1);
+  });
+
   test('cashier shift requires the branch username and full staff password', () async {
     final shifts = ShiftRepository(database);
     await expectLater(
