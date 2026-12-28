@@ -25,7 +25,11 @@ void main() {
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         await db.execute('CREATE TABLE branches (id TEXT PRIMARY KEY)');
-        await db.execute('CREATE TABLE users (id TEXT PRIMARY KEY, branch_id TEXT, display_name TEXT)');
+        await db.execute('CREATE TABLE users (id TEXT PRIMARY KEY, branch_id TEXT, display_name TEXT, is_active INTEGER NOT NULL DEFAULT 1)');
+        await db.execute('CREATE TABLE roles (id TEXT PRIMARY KEY, name TEXT)');
+        await db.execute('CREATE TABLE permissions (id TEXT PRIMARY KEY, code TEXT)');
+        await db.execute('CREATE TABLE user_roles (user_id TEXT, role_id TEXT)');
+        await db.execute('CREATE TABLE role_permissions (role_id TEXT, permission_id TEXT)');
         await db.execute('CREATE TABLE cash_drawers (id TEXT PRIMARY KEY, branch_id TEXT, name TEXT, is_active INTEGER)');
         await db.execute('CREATE TABLE shifts (id TEXT PRIMARY KEY, drawer_id TEXT REFERENCES cash_drawers(id), cashier_id TEXT REFERENCES users(id), opened_at TEXT, opening_cash_minor INTEGER, status TEXT)');
         await db.execute('CREATE TABLE kitchen_departments (id TEXT PRIMARY KEY, branch_id TEXT, name TEXT)');
@@ -49,6 +53,10 @@ void main() {
         await db.execute('CREATE TABLE sync_outbox (id TEXT PRIMARY KEY, device_id TEXT REFERENCES devices(id), event_uuid TEXT UNIQUE, aggregate_type TEXT, aggregate_id TEXT, payload_json TEXT, created_at TEXT, synced_at TEXT, retry_count INTEGER)');
         await db.insert('branches', {'id': 'branch-1'});
         await db.insert('users', {'id': 'cashier-1', 'branch_id': 'branch-1', 'display_name': 'Cashier'});
+        await db.insert('roles', {'id': 'cashier-role', 'name': 'Cashier'});
+        await db.insert('permissions', {'id': 'sales.create', 'code': 'sales.create'});
+        await db.insert('role_permissions', {'role_id': 'cashier-role', 'permission_id': 'sales.create'});
+        await db.insert('user_roles', {'user_id': 'cashier-1', 'role_id': 'cashier-role'});
         await db.insert('cash_drawers', {'id': 'drawer-1', 'branch_id': 'branch-1', 'name': 'Main', 'is_active': 1});
         await db.insert('shifts', {'id': 'shift-1', 'drawer_id': 'drawer-1', 'cashier_id': 'cashier-1', 'opened_at': '2026-12-27T10:00:00Z', 'opening_cash_minor': 10000, 'status': 'open'});
         await db.insert('kitchen_departments', {'id': 'kitchen-1', 'branch_id': 'branch-1', 'name': 'Main Kitchen'});
@@ -80,6 +88,7 @@ void main() {
       taxMinor: 500,
       serviceChargeMinor: 0,
       shiftId: 'shift-1',
+      cashierUserId: 'cashier-1',
     );
 
     expect(result.totalMinor, 10500);
