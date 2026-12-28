@@ -102,11 +102,11 @@ void main() {
       'remote-device', 'branch-1', [event('event-3', snapshot())],
     );
     expect(accepted, isEmpty);
-    final conflicts = await repository.conflicts();
+    final conflicts = await repository.conflicts('branch-1');
     expect(conflicts, hasLength(1));
     expect((await raw.query('orders')).single['status'], 'closed');
 
-    await repository.resolveConflict(conflicts.single['id']! as String, useRemote: true);
+    await repository.resolveConflict(conflicts.single['id']! as String, branchId: 'branch-1', useRemote: true);
     expect((await raw.query('orders')).single['status'], 'open');
     expect((await raw.query('bills')).single['total_minor'], 5000);
     final retry = await repository.acceptTransportEvents(
