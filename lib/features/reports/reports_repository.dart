@@ -59,7 +59,7 @@ class ReportsRepository {
         COALESCE(SUM(tax_minor), 0) AS taxes,
         COALESCE(SUM(service_charge_minor), 0) AS service_charges
       FROM bills
-      WHERE branch_id = ? AND status != 'void'
+      WHERE branch_id = ? AND status NOT IN ('void', 'cancelled')
         AND COALESCE(posted_at, created_at) >= ?
         AND COALESCE(posted_at, created_at) < ?
     ''', [branchId, start, end]);
@@ -89,7 +89,7 @@ class ReportsRepository {
       SELECT CAST(strftime('%H', COALESCE(posted_at, created_at), 'localtime') AS INTEGER) AS hour,
         COALESCE(SUM(total_minor), 0) AS amount
       FROM bills
-      WHERE branch_id = ? AND status != 'void'
+      WHERE branch_id = ? AND status NOT IN ('void', 'cancelled')
         AND COALESCE(posted_at, created_at) >= ?
         AND COALESCE(posted_at, created_at) < ?
       GROUP BY hour ORDER BY hour
@@ -129,7 +129,7 @@ class ReportsRepository {
     final recent = await database.raw.rawQuery('''
       SELECT bill_no, total_minor, status, created_at
       FROM bills
-      WHERE branch_id = ? AND status != 'void'
+      WHERE branch_id = ? AND status NOT IN ('void', 'cancelled')
         AND COALESCE(posted_at, created_at) >= ?
         AND COALESCE(posted_at, created_at) < ?
       ORDER BY created_at DESC LIMIT 50
