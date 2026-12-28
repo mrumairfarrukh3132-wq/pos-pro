@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/database/pos_database.dart';
+import '../../core/domain/money.dart';
 import '../menu/menu_repository.dart';
 import '../orders/menu_catalog_grid.dart';
 import 'billing_repository.dart';
@@ -53,8 +54,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   BillingLayoutSettings _layout = const BillingLayoutSettings();
 
   int get _total => _cart.fold(0, (sum, line) => sum + line.lineTotalMinor);
-  int _toMinor(String value) => ((double.tryParse(value) ?? 0) * 100).round();
-  int _toBasisPoints(String value) => ((double.tryParse(value) ?? 0) * 100).round();
+  int _toMinor(String value) => value.trim().isEmpty ? 0 : Money.parseMinorUnits(value);
+  int _toBasisPoints(String value) => value.trim().isEmpty ? 0 : Money.parseMinorUnits(value);
   BillingTotals get _totals => BillingTotals.calculate(subtotalMinor: _total, discountType: _discountType, discountValue: _discountType == 'percent' ? _toBasisPoints(_discountController.text) : _toMinor(_discountController.text), taxBasisPoints: _toBasisPoints(_taxController.text), serviceBasisPoints: _toBasisPoints(_serviceController.text));
   BillingTotals? get _validTotals {
     try { return _totals; } on ArgumentError { return null; }
@@ -564,7 +565,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 label: const Text('Add another payment method'),
               ),
             ),
-            Text('Total received: Rs ${drafts.fold<double>(0, (sum, d) => sum + (double.tryParse(d.controller.text) ?? 0)).toStringAsFixed(2)}'),
+            Text('Total received: ${_format(drafts.fold<int>(0, (sum, d) { try { return sum + Money.parseMinorUnits(d.controller.text); } catch (_) { return sum; } }))}'),
             const Text('Combined payments cannot exceed the bill total. Use 0 for an unpaid bill.'),
           ]),
         ),
@@ -574,12 +575,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             final parsed = <({int amount, String method})>[];
             var invalid = false;
             for (final draft in drafts) {
-              final amount = double.tryParse(draft.controller.text.trim());
-              if (amount == null || amount < 0) {
+              try {
+                parsed.add((
+                  amount: Money.parseMinorUnits(draft.controller.text),
+                  method: draft.method,
+                ));
+              } catch (_) {
                 invalid = true;
                 break;
               }
-              parsed.add((amount: (amount * 100).round(), method: draft.method));
             }
             if (invalid || parsed.fold<int>(0, (sum, p) => sum + p.amount) > totals.totalMinor) return;
             Navigator.pop(ctx, parsed);
