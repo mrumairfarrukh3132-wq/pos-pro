@@ -63,7 +63,11 @@ class SyncChangeTracking {
 
     for (final entry in _branchExpressions.entries) {
       final columns = await db.rawQuery('PRAGMA table_info("${entry.key}")');
-      if (columns.isEmpty || !columns.any((c) => c['name'] == 'id')) continue;
+      final columnNames = columns.map((c) => c['name'] as String).toSet();
+      final requiredColumns = RegExp(r'\\{row\\}\\.([A-Za-z_][A-Za-z0-9_]*)')
+          .allMatches(entry.value).map((match) => match.group(1)!).toSet();
+      if (columns.isEmpty || !columnNames.contains('id') ||
+          !columnNames.containsAll(requiredColumns)) continue;
       final jsonNew = _jsonObject(columns, 'NEW');
       final jsonOld = _jsonObject(columns, 'OLD');
       for (final operation in ['INSERT', 'UPDATE', 'DELETE']) {
@@ -115,7 +119,7 @@ class SyncChangeTracking {
 
     final branchColumns = await db.rawQuery('PRAGMA table_info("branches")');
     if (branchColumns.isNotEmpty && businessColumns.isNotEmpty) {
-      final businessJson = _jsonObject(businessColumns, 'NEW');
+      final businessJson = _jsonObject(businessColumns, 'b');
       await db.execute('''CREATE TRIGGER IF NOT EXISTS pos_sync_branch_business_insert
         AFTER INSERT ON branches
         WHEN COALESCE((SELECT applying_remote FROM sync_control WHERE id=1), 0) = 0
