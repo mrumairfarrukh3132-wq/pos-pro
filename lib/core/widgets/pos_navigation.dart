@@ -32,7 +32,7 @@ class PosNavigationDrawer extends StatelessWidget {
     ]),
     _PosNavGroup('SALES & SERVICE', [
       _PosNavItem('New order', Icons.add_shopping_cart_rounded, '/billing'),
-      _PosNavItem('Open orders & billing', Icons.receipt_long_rounded, '/open-orders'),
+      _PosNavItem('Pending orders & billing', Icons.receipt_long_rounded, '/open-orders'),
       _PosNavItem('Kitchen orders (KOT)', Icons.soup_kitchen_rounded, '/kot'),
       _PosNavItem('Tables & halls', Icons.table_restaurant_rounded, '/tables'),
       _PosNavItem('Kitchen stations', Icons.kitchen_rounded, '/kitchen-departments'),
@@ -186,7 +186,7 @@ class PosNavigationDrawer extends StatelessWidget {
 class PosBottomNavigationBar extends StatelessWidget {
   const PosBottomNavigationBar({super.key});
 
-  static const _routes = ['/dashboard', '/billing', '/kot', '/tables'];
+  static const _routes = ['/dashboard', '/billing', '/kot', '/open-orders'];
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String>(
@@ -228,7 +228,7 @@ class PosBottomNavigationBar extends StatelessWidget {
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.add_shopping_cart_outlined), selectedIcon: Icon(Icons.add_shopping_cart_rounded), label: 'New order'),
           NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen_rounded), label: 'KOT'),
-          NavigationDestination(icon: Icon(Icons.table_restaurant_outlined), selectedIcon: Icon(Icons.table_restaurant_rounded), label: 'Tables'),
+          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long_rounded), label: 'Pending orders'),
           NavigationDestination(icon: Icon(Icons.menu_rounded), selectedIcon: Icon(Icons.menu_open_rounded), label: 'Menu'),
         ],
       );
