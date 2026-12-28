@@ -193,7 +193,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, 'back'), child: const Text('Back')),
-            if (_canCancel) TextButton(onPressed: () => Navigator.pop(dialogContext, 'cancel'), child: const Text('Cancel order')),
+            if (_canCancel) TextButton(onPressed: () => Navigator.pop(dialogContext, 'cancel'), child: const Text('Cancel bill / order')),
             FilledButton(onPressed: () => Navigator.pop(dialogContext, 'pay'), child: const Text('Receive payment')),
           ],
         ),
