@@ -24,7 +24,6 @@ class SyncChangeTracking {
     'purchase_orders': r'{row}.branch_id',
     'purchase_lines': r'(SELECT branch_id FROM purchase_orders WHERE id = {row}.purchase_order_id)',
     'expense_categories': r'{row}.branch_id',
-    'expenses': r'{row}.branch_id',
     'recipes': r'(SELECT branch_id FROM menu_items WHERE id = {row}.menu_item_id)',
     'recipe_lines': r'(SELECT mi.branch_id FROM menu_items mi JOIN recipes r ON r.menu_item_id = mi.id WHERE r.id = {row}.recipe_id)',
     'orders': r'{row}.branch_id',
