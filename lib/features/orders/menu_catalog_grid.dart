@@ -48,7 +48,6 @@ class MenuCatalogGrid extends StatelessWidget {
         final item = items[index - groups.length];
         return _ItemTile(
           item: item,
-          price: priceFor(item),
           priceText: formatPrice(priceFor(item)),
           onTap: () => onItemTap(item),
         );
@@ -91,7 +90,6 @@ class MenuCatalogGrid extends StatelessWidget {
                 final item = groupItems[index];
                 return _ItemTile(
                   item: item,
-                  price: priceFor(item),
                   priceText: formatPrice(priceFor(item)),
                   onTap: () => onItemTap(item),
                 );
@@ -135,9 +133,8 @@ class _GroupTile extends StatelessWidget {
 }
 
 class _ItemTile extends StatelessWidget {
-  const _ItemTile({required this.item, required this.price, required this.priceText, required this.onTap});
+  const _ItemTile({required this.item, required this.priceText, required this.onTap});
   final MenuItem item;
-  final int price;
   final String priceText;
   final VoidCallback onTap;
 
