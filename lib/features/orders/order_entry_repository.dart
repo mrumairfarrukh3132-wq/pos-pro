@@ -36,23 +36,19 @@ class OrderEntryRepository {
         limit: 1,
       );
       if (userRows.isEmpty) throw StateError('Staff login expire ho gaya. Dobara login karein.');
-      final requiredPermission = source == 'waiter' ? 'orders.create' : 'sales.create';
       final permissionRows = await txn.rawQuery("""
         SELECT 1 FROM user_roles ur
         JOIN role_permissions rp ON rp.role_id = ur.role_id
         JOIN permissions p ON p.id = rp.permission_id
-        WHERE ur.user_id = ? AND p.code = ?
+        WHERE ur.user_id = ? AND p.code IN ('orders.create', 'sales.create')
         LIMIT 1
-      """, [userId, requiredPermission]);
+      """, [userId]);
       if (permissionRows.isEmpty) throw StateError('Aapko order create karne ki permission nahi hai.');
       final takerRows = source == 'waiter'
           ? await txn.query('order_takers',
               where: 'user_id = ? AND branch_id = ? AND is_active = 1',
               whereArgs: [userId, branchId], limit: 1)
           : <Map<String, Object?>>[];
-      if (source == 'waiter' && takerRows.isEmpty) {
-        throw StateError('Is login ke saath order taker profile linked nahi hai.');
-      }
       final takerSyncRow = takerRows.isEmpty ? null : Map<String, Object?>.from(takerRows.first);
       if (tableId != null) {
         final tableRows = await txn.rawQuery("""
