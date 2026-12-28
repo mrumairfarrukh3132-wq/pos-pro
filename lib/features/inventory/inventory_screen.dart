@@ -142,7 +142,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> with SingleTi
   Future<void> addIngredient() async {
     final n = TextEditingController(); final u = TextEditingController(text: 'kg'); final r = TextEditingController(text: '0');
     if (await textDialog('Add ingredient', [('Name', n), ('Unit (kg/g/litre/pcs)', u), ('Reorder level', r)]) != null) {
-      await run(() => repo!.saveIngredient(branchId: branch!, name: n.text, unit: u.text, reorderLevelMilli: (double.parse(r.text) * 1000).round()));
+      await run(() {
+        final reorderLevel = Money.parseScaled(r.text, decimalPlaces: 3);
+        if (reorderLevel > 1000000000000) {
+          throw const FormatException('Reorder level supported range se bahar hai.');
+        }
+        return repo!.saveIngredient(
+          branchId: branch!, name: n.text, unit: u.text,
+          reorderLevelMilli: reorderLevel,
+        );
+      });
     }
     n.dispose(); u.dispose(); r.dispose();
   }
