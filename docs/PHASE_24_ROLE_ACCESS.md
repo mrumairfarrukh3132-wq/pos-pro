@@ -9,7 +9,7 @@
 - First-run owner credentials are username `owner`, password `12345678`; this is a one-time bootstrap credential and must be changed by the owner after setup.
 - Preserve existing local data, staff accounts, password hashes where possible, and the current offline login model.
 
-## Changes in this branch so far
+## Changes in this branch so far\n- Added schema v7 username migration while preserving existing user records.\n- Added first-run owner bootstrap (`owner` / `12345678`) when no active staff account exists.\n- Login now authenticates by username and password; owner-created staff accounts include a username.\n- Billing checkout requires cashier sales permission; non-zero discounts require explicit `sales.discount` permission.\n- Shared order submission accepts either `orders.create` or `sales.create` and does not require a separate waiter profile.
 - The billing route now accepts the order-creation permission so cashier/order-taker/customer accounts can share the same screen.
 - Order-taker and customer role logins route to the shared billing interface.
 - A Customer role preset with order-creation permission is available.
