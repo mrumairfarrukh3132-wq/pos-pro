@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
+import '../../core/database/active_branch.dart';
 
 class PrinterProfile {
   const PrinterProfile({
@@ -47,9 +48,7 @@ class PrinterRepository {
   static const _uuid = Uuid();
 
   Future<String> branchId() async {
-    final rows = await database.raw.query('branches', limit: 1);
-    if (rows.isEmpty) throw StateError('Restaurant profile is not initialized.');
-    return rows.first['id']! as String;
+    return ActiveBranch.resolve(database);
   }
 
   Future<List<PrinterProfile>> load() async {
