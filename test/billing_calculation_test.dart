@@ -105,6 +105,16 @@ void main() {
     ), throwsArgumentError);
   });
 
+  test('rejects a final total above the supported safe range', () {
+    expect(() => BillingTotals.calculate(
+      subtotalMinor: 9000000000000000,
+      discountType: 'fixed',
+      discountValue: 0,
+      taxBasisPoints: 10000,
+      serviceBasisPoints: 10000,
+    ), throwsArgumentError);
+  });
+
   test('calculates large valid amounts without floating-point precision loss', () {
     final totals = BillingTotals.calculate(
       subtotalMinor: 9000000000000000,
