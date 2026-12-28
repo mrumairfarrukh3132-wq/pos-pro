@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
+import '../../core/database/active_branch.dart';
 
 class KitchenDepartment {
   const KitchenDepartment({
@@ -29,9 +30,7 @@ class KitchenDepartmentRepository {
   static const _uuid = Uuid();
 
   Future<String> branchId() async {
-    final rows = await database.raw.query('branches', columns: ['id'], limit: 1);
-    if (rows.isEmpty) throw StateError('Restaurant profile is not initialized.');
-    return rows.first['id']! as String;
+    return ActiveBranch.resolve(database);
   }
 
   Future<List<KitchenDepartment>> load() async {
