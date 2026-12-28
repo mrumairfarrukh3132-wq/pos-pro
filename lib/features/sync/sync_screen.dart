@@ -107,7 +107,10 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
           .where((a) => !a.isLoopback && _isPrivateIpv4(a))
           .toList()
         ..sort((a, b) => _privateAddressRank(a.address).compareTo(_privateAddressRank(b.address)));
-      if (addresses.isEmpty) throw StateError('Wi-Fi/hotspot ka private local IP nahi mila.');
+      if (addresses.isEmpty) {
+        await server.close();
+        throw StateError('Wi-Fi/hotspot ka private local IP nahi mila.');
+      }
       final address = addresses.first.address;
       _syncServer = server;
       _hostAddress = 'http://$address:${server.port}';
