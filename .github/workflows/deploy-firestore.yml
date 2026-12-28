@@ -1,6 +1,11 @@
 name: Deploy POS PRO Firestore Rules
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - '.github/workflows/deploy-firestore.yml'
   workflow_dispatch:
 
 jobs:
