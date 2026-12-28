@@ -43,7 +43,7 @@ class SyncTransportServer {
     required String token,
     required SyncEventHandler onEvents,
     InternetAddress? bindAddress,
-    int port = 8787,
+    int port = 8788,
   }) async {
     if (branchId.trim().isEmpty || deviceId.trim().isEmpty || token.length < 24) {
       throw ArgumentError('Branch, device aur kam az kam 24-character pairing token zaroori hai.');
