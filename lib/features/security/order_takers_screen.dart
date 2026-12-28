@@ -66,6 +66,12 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
             if (item == null) ...[
               const SizedBox(height: 10),
               TextField(
+                controller: username,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'Login username'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
                 controller: password,
                 obscureText: true,
                 keyboardType: TextInputType.visiblePassword,
@@ -117,6 +123,7 @@ class _OrderTakersScreenState extends ConsumerState<OrderTakersScreen> {
       }
     }
     controller.dispose();
+    username.dispose();
     password.dispose();
   }
 
