@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
+import '../sync/sync_outbox.dart';
 
 class InventoryRepository {
   InventoryRepository(this.database);
@@ -59,13 +60,20 @@ class InventoryRepository {
       where: 'branch_id = ? AND name = ? AND (? IS NULL OR id != ?)',
       whereArgs: [branchId, clean, id, id], limit: 1);
     if (duplicate.isNotEmpty) throw ArgumentError('Is naam ka ingredient pehle se mojood hai.');
-    if (id == null) {
-      await database.raw.insert('ingredients', {'id': _uuid.v4(), 'branch_id': branchId,
-        'name': clean, 'unit': cleanUnit, 'reorder_level_milli': reorderLevelMilli, 'current_stock_milli': 0});
-    } else {
-      await database.raw.update('ingredients', {'name': clean, 'unit': cleanUnit,
-        'reorder_level_milli': reorderLevelMilli}, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
-    }
+    final ingredientId = id ?? _uuid.v4();
+    await database.transaction((txn) async {
+      if (id == null) {
+        await txn.insert('ingredients', {'id': ingredientId, 'branch_id': branchId,
+          'name': clean, 'unit': cleanUnit, 'reorder_level_milli': reorderLevelMilli, 'current_stock_milli': 0});
+      } else {
+        await txn.update('ingredients', {'name': clean, 'unit': cleanUnit,
+          'reorder_level_milli': reorderLevelMilli}, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
+      }
+      await SyncOutbox.enqueue(txn, branchId: branchId,
+        aggregateType: 'inventory_ingredient', aggregateId: ingredientId,
+        tables: {'ingredients': await txn.query('ingredients',
+          where: 'id = ? AND branch_id = ?', whereArgs: [ingredientId, branchId])});
+    });
   }
 
   Future<void> adjustStock({required String ingredientId, required int quantityMilli,
@@ -78,12 +86,21 @@ class InventoryRepository {
     await database.transaction((txn) async {
       final rows = await txn.query('ingredients', where: 'id = ?', whereArgs: [ingredientId], limit: 1);
       if (rows.isEmpty) throw StateError('Ingredient nahi mila.');
-      final next = (rows.first['current_stock_milli']! as int) + quantityMilli;
+      final ingredient = rows.first;
+      final branchId = ingredient['branch_id']! as String;
+      final next = (ingredient['current_stock_milli']! as int) + quantityMilli;
       if (next < 0) throw StateError('Stock available quantity se kam nahi ho sakta.');
       await txn.update('ingredients', {'current_stock_milli': next}, where: 'id = ?', whereArgs: [ingredientId]);
-      await txn.insert('stock_movements', {'id': _uuid.v4(), 'ingredient_id': ingredientId,
+      final movementId = _uuid.v4();
+      await txn.insert('stock_movements', {'id': movementId, 'ingredient_id': ingredientId,
         'movement_type': movementType, 'quantity_milli': quantityMilli, 'unit_cost_minor': unitCostMinor,
         'reference_type': 'manual', 'reference_id': null, 'created_at': DateTime.now().toUtc().toIso8601String()});
+      await SyncOutbox.enqueue(txn, branchId: branchId,
+        aggregateType: 'inventory_stock_movement', aggregateId: movementId,
+        tables: {
+          'ingredients': await txn.query('ingredients', where: 'id = ?', whereArgs: [ingredientId]),
+          'stock_movements': await txn.query('stock_movements', where: 'id = ?', whereArgs: [movementId]),
+        });
     });
   }
 
@@ -91,12 +108,19 @@ class InventoryRepository {
     String phone = '', String notes = ''}) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Supplier name zaroori hai.');
+    final supplierId = id ?? _uuid.v4();
     final values = {'name': clean, 'phone': phone.trim(), 'notes': notes.trim()};
-    if (id == null) {
-      await database.raw.insert('suppliers', {'id': _uuid.v4(), 'branch_id': branchId, ...values});
-    } else {
-      await database.raw.update('suppliers', values, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
-    }
+    await database.transaction((txn) async {
+      if (id == null) {
+        await txn.insert('suppliers', {'id': supplierId, 'branch_id': branchId, ...values});
+      } else {
+        await txn.update('suppliers', values, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
+      }
+      await SyncOutbox.enqueue(txn, branchId: branchId,
+        aggregateType: 'inventory_supplier', aggregateId: supplierId,
+        tables: {'suppliers': await txn.query('suppliers',
+          where: 'id = ? AND branch_id = ?', whereArgs: [supplierId, branchId])});
+    });
   }
 
   Future<void> receivePurchase({required String branchId, String? supplierId,
@@ -121,18 +145,42 @@ class InventoryRepository {
       final now = DateTime.now().toUtc().toIso8601String();
       await txn.insert('purchase_orders', {'id': purchaseId, 'branch_id': branchId,
         'supplier_id': supplierId, 'status': 'received', 'total_minor': total, 'created_at': now});
+      final lineIds = <String>[];
+      final movementIds = <String>[];
       for (final line in lines) {
-        await txn.insert('purchase_lines', {'id': _uuid.v4(), 'purchase_order_id': purchaseId,
+        final lineId = _uuid.v4();
+        final movementId = _uuid.v4();
+        lineIds.add(lineId);
+        movementIds.add(movementId);
+        await txn.insert('purchase_lines', {'id': lineId, 'purchase_order_id': purchaseId,
           'ingredient_id': line.ingredientId, 'quantity_milli': line.quantityMilli, 'unit_cost_minor': line.unitCostMinor});
         final stockRows = await txn.query('ingredients', columns: ['current_stock_milli'],
           where: 'id = ?', whereArgs: [line.ingredientId], limit: 1);
         final current = stockRows.first['current_stock_milli']! as int;
         await txn.update('ingredients', {'current_stock_milli': current + line.quantityMilli},
           where: 'id = ?', whereArgs: [line.ingredientId]);
-        await txn.insert('stock_movements', {'id': _uuid.v4(), 'ingredient_id': line.ingredientId,
+        await txn.insert('stock_movements', {'id': movementId, 'ingredient_id': line.ingredientId,
           'movement_type': 'purchase', 'quantity_milli': line.quantityMilli, 'unit_cost_minor': line.unitCostMinor,
           'reference_type': 'purchase', 'reference_id': purchaseId, 'created_at': now});
       }
+      final ingredientIds = lines.map((line) => line.ingredientId).toSet().toList();
+      final ingredientRows = <Map<String, Object?>>[];
+      final movementRows = <Map<String, Object?>>[];
+      for (final ingredientId in ingredientIds) {
+        ingredientRows.addAll(await txn.query('ingredients', where: 'id = ?', whereArgs: [ingredientId]));
+      }
+      for (final movementId in movementIds) {
+        movementRows.addAll(await txn.query('stock_movements', where: 'id = ?', whereArgs: [movementId]));
+      }
+      await SyncOutbox.enqueue(txn, branchId: branchId,
+        aggregateType: 'inventory_purchase', aggregateId: purchaseId,
+        tables: {
+          if (supplierId != null) 'suppliers': await txn.query('suppliers', where: 'id = ?', whereArgs: [supplierId]),
+          'ingredients': ingredientRows,
+          'purchase_orders': await txn.query('purchase_orders', where: 'id = ?', whereArgs: [purchaseId]),
+          'purchase_lines': await txn.query('purchase_lines', where: 'purchase_order_id = ?', whereArgs: [purchaseId]),
+          'stock_movements': movementRows,
+        });
     });
   }
 
@@ -145,9 +193,10 @@ class InventoryRepository {
     await database.transaction((txn) async {
       final item = await txn.query('menu_items', where: 'id = ?', whereArgs: [menuItemId], limit: 1);
       if (item.isEmpty) throw StateError('Menu item nahi mila.');
+      final branchId = item.first['branch_id']! as String;
       for (final line in lines) {
         final ingredient = await txn.query('ingredients', where: 'id = ? AND branch_id = ?',
-          whereArgs: [line.ingredientId, item.first['branch_id']], limit: 1);
+          whereArgs: [line.ingredientId, branchId], limit: 1);
         if (ingredient.isEmpty) throw StateError('Recipe ingredient is not in this branch.');
       }
       final old = await txn.query('recipes', where: 'menu_item_id = ? AND is_active = 1', whereArgs: [menuItemId]);
@@ -161,6 +210,19 @@ class InventoryRepository {
         await txn.insert('recipe_lines', {'id': _uuid.v4(), 'recipe_id': recipeId,
           'ingredient_id': line.ingredientId, 'quantity_milli': line.quantityMilli});
       }
+      final ingredientRows = <Map<String, Object?>>[];
+      for (final line in lines) {
+        ingredientRows.addAll(await txn.query('ingredients',
+          where: 'id = ?', whereArgs: [line.ingredientId]));
+      }
+      await SyncOutbox.enqueue(txn, branchId: branchId,
+        aggregateType: 'inventory_recipe', aggregateId: recipeId,
+        tables: {
+          'menu_items': item,
+          'ingredients': ingredientRows,
+          'recipes': await txn.query('recipes', where: 'menu_item_id = ?', whereArgs: [menuItemId]),
+          'recipe_lines': await txn.query('recipe_lines', where: 'recipe_id = ?', whereArgs: [recipeId]),
+        });
     });
   }
 
@@ -170,7 +232,14 @@ class InventoryRepository {
     final existing = await database.raw.query('expense_categories',
       where: 'branch_id = ? AND name = ?', whereArgs: [branchId, clean], limit: 1);
     if (existing.isNotEmpty) throw ArgumentError('Expense category pehle se mojood hai.');
-    await database.raw.insert('expense_categories', {'id': _uuid.v4(), 'branch_id': branchId, 'name': clean});
+    final categoryId = _uuid.v4();
+    await database.transaction((txn) async {
+      await txn.insert('expense_categories', {'id': categoryId, 'branch_id': branchId, 'name': clean});
+      await SyncOutbox.enqueue(txn, branchId: branchId,
+        aggregateType: 'inventory_expense_category', aggregateId: categoryId,
+        tables: {'expense_categories': await txn.query('expense_categories',
+          where: 'id = ?', whereArgs: [categoryId])});
+    });
   }
 
   Future<void> addExpense({required String branchId, required int amountMinor,
@@ -207,6 +276,12 @@ class InventoryRepository {
         'details_json': '{"amount_minor":$amountMinor,"payment_method":"$paymentMethod"}',
         'created_at': now,
       });
+      await SyncOutbox.enqueue(txn, branchId: branchId,
+        aggregateType: 'inventory_expense', aggregateId: expenseId,
+        tables: {
+          if (categoryId != null) 'expense_categories': await txn.query('expense_categories', where: 'id = ?', whereArgs: [categoryId]),
+          'expenses': await txn.query('expenses', where: 'id = ?', whereArgs: [expenseId]),
+        });
     });
   }
 }

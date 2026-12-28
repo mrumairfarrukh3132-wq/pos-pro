@@ -1,13 +1,27 @@
 import 'package:uuid/uuid.dart';
 import '../../core/database/pos_database.dart';
 import '../menu/menu_repository.dart';
+import '../sync/sync_outbox.dart';
 
 class CartLine {
-  CartLine({required this.item, required this.unitPriceMinor, this.quantity = 1});
+  CartLine({
+    required this.item,
+    required this.unitPriceMinor,
+    this.variant,
+    List<MenuAddon> selectedAddons = const [],
+    this.quantity = 1,
+  }) : selectedAddons = List.unmodifiable(selectedAddons);
+
   final MenuItem item;
   final int unitPriceMinor;
+  final MenuVariant? variant;
+  final List<MenuAddon> selectedAddons;
   int quantity;
-  int get lineTotalMinor => unitPriceMinor * quantity;
+
+  int get modifierTotalMinor =>
+      selectedAddons.fold<int>(0, (sum, addon) => sum + addon.priceDeltaMinor);
+  int get effectiveUnitPriceMinor => unitPriceMinor + modifierTotalMinor;
+  int get lineTotalMinor => effectiveUnitPriceMinor * quantity;
 }
 
 class CheckoutResult {
@@ -32,19 +46,46 @@ class BillingRepository {
     required int taxMinor,
     required int serviceChargeMinor,
     String? shiftId,
+    String? cashierUserId,
     String? customerId,
   }) async {
     if (cart.isEmpty) throw ArgumentError('Cart is empty.');
     if (!['dine_in', 'takeaway', 'delivery'].contains(orderType)) throw ArgumentError('Invalid order type.');
     if (orderType == 'dine_in' && tableId == null) throw ArgumentError('Select a table for dine-in.');
+    if (shiftId == null || shiftId.trim().isEmpty) {
+      throw StateError('Open an active cashier shift before checkout.');
+    }
+    if (cart.any((line) => line.quantity < 1 || line.quantity > 1000000 ||
+        line.unitPriceMinor < 0 || line.unitPriceMinor > 9000000000000000 ||
+        line.selectedAddons.any((addon) =>
+          addon.priceDeltaMinor < 0 || addon.priceDeltaMinor > 9000000000000000))) {
+      throw ArgumentError('Cart contains an invalid quantity or price.');
+    }
     if (payments.any((payment) => payment.amountMinor < 0)) {
       throw ArgumentError('Payment cannot be negative.');
     }
-    final subtotal = cart.fold<int>(0, (sum, line) => sum + line.lineTotalMinor);
+    final subtotalBig = cart.fold<BigInt>(
+      BigInt.zero,
+      (sum, line) => sum +
+          (BigInt.from(line.unitPriceMinor) +
+              line.selectedAddons.fold<BigInt>(
+                BigInt.zero,
+                (addonSum, addon) => addonSum + BigInt.from(addon.priceDeltaMinor),
+              )) *
+              BigInt.from(line.quantity),
+    );
+    if (subtotalBig > BigInt.from(9000000000000000)) {
+      throw ArgumentError('Cart total exceeds the supported amount range.');
+    }
+    final subtotal = subtotalBig.toInt();
     if (discountMinor < 0 || discountMinor > subtotal || taxMinor < 0 || serviceChargeMinor < 0) throw ArgumentError('Invalid bill adjustments.');
     final total = subtotal - discountMinor + taxMinor + serviceChargeMinor;
-    final paymentMinor = payments.fold<int>(0, (sum, payment) => sum + payment.amountMinor);
-    if (paymentMinor > total) throw ArgumentError('Payments cannot exceed bill total.');
+    final paymentBig = payments.fold<BigInt>(
+      BigInt.zero, (sum, payment) => sum + BigInt.from(payment.amountMinor));
+    if (paymentBig > BigInt.from(total)) {
+      throw ArgumentError('Payments cannot exceed bill total.');
+    }
+    final paymentMinor = paymentBig.toInt();
     if (payments.any((payment) => payment.amountMinor > 0 && payment.method.trim().isEmpty)) {
       throw ArgumentError('Select a method for every payment.');
     }
@@ -52,6 +93,28 @@ class BillingRepository {
     final orderId = _uuid.v4();
     final billId = _uuid.v4();
     return database.transaction((txn) async {
+      final shiftRows = await txn.rawQuery('''
+        SELECT s.id FROM shifts s
+        JOIN cash_drawers d ON d.id = s.drawer_id
+        WHERE s.id = ? AND d.branch_id = ? AND d.is_active = 1 AND s.status = 'open'
+          AND (? IS NULL OR s.cashier_id = ?)
+        LIMIT 1
+      ''', [shiftId, branchId, cashierUserId, cashierUserId]);
+      if (shiftRows.isEmpty) throw StateError('Selected cashier shift is not open for this branch.');
+      if (customerId != null) {
+        final customers = await txn.query('customers',
+          where: 'id = ? AND branch_id = ?', whereArgs: [customerId, branchId], limit: 1);
+        if (customers.isEmpty) throw StateError('Selected customer was not found in this branch.');
+      }
+      if (tableId != null) {
+        final tables = await txn.rawQuery('''
+          SELECT t.id FROM dining_tables t
+          JOIN halls h ON h.id = t.hall_id
+          WHERE t.id = ? AND h.branch_id = ? AND t.status = 'free'
+          LIMIT 1
+        ''', [tableId, branchId]);
+        if (tables.isEmpty) throw StateError('Selected table is not free or does not belong to this branch.');
+      }
       final orderRows = await txn.rawQuery(
         'SELECT COALESCE(MAX(order_no), 0) + 1 AS next_no FROM orders WHERE branch_id = ?', [branchId]);
       final billRows = await txn.rawQuery(
@@ -60,7 +123,7 @@ class BillingRepository {
       final billNo = billRows.first['next_no']! as int;
       await txn.insert('orders', {
         'id': orderId, 'branch_id': branchId, 'order_no': orderNo,
-        'order_type': orderType, 'table_id': tableId, 'customer_id': customerId, 'status': 'open',
+        'order_type': orderType, 'source': 'pos', 'table_id': tableId, 'customer_id': customerId, 'status': 'open',
         'opened_at': now, 'updated_at': now,
       });
       final status = paymentMinor == 0 ? 'unpaid' : paymentMinor == total ? 'paid' : 'partial';
@@ -70,6 +133,7 @@ class BillingRepository {
         'tax_minor': taxMinor, 'service_charge_minor': serviceChargeMinor, 'total_minor': total,
         'status': status, 'created_at': now, 'posted_at': now,
       });
+      await txn.insert('bill_orders', {'id': _uuid.v4(), 'bill_id': billId, 'order_id': orderId});
       for (final adjustment in <({String type, int amount, String reason})>[
         if (discountMinor > 0) (type: 'discount', amount: discountMinor, reason: 'Manual checkout discount'),
         if (taxMinor > 0) (type: 'tax', amount: taxMinor, reason: 'Checkout tax'),
@@ -99,10 +163,20 @@ class BillingRepository {
         final orderItemId = _uuid.v4();
         await txn.insert('order_items', {
           'id': orderItemId, 'order_id': orderId, 'menu_item_id': line.item.id,
-          'item_name_snapshot': line.item.name, 'qty_milli': line.quantity * 1000,
-          'unit_price_minor': line.unitPriceMinor, 'discount_minor': 0,
-          'tax_minor': 0, 'status': 'new', 'added_at': now,
+          'item_name_snapshot': line.item.name,
+          'variant_name_snapshot': line.variant?.name,
+          'qty_milli': line.quantity * 1000,
+          'unit_price_minor': line.effectiveUnitPriceMinor, 'discount_minor': 0,
+          'tax_minor': 0, 'status': 'new', 'prep_time_minutes': line.item.prepTimeMinutes, 'added_at': now,
         });
+        for (final addon in line.selectedAddons) {
+          await txn.insert('order_item_modifiers', {
+            'id': _uuid.v4(),
+            'order_item_id': orderItemId,
+            'modifier_name_snapshot': addon.name,
+            'price_delta_minor': addon.priceDeltaMinor,
+          });
+        }
         final requestedDepartment = line.item.kitchenDepartmentId;
         final departmentId = requestedDepartment != null &&
                 availableDepartmentIds.contains(requestedDepartment)
@@ -115,7 +189,7 @@ class BillingRepository {
         await txn.insert('bill_items', {
           'id': _uuid.v4(), 'bill_id': billId, 'order_item_id': orderItemId,
           'item_name_snapshot': line.item.name, 'qty_milli': line.quantity * 1000,
-          'unit_price_minor': line.unitPriceMinor, 'line_total_minor': lineTotal,
+          'unit_price_minor': line.effectiveUnitPriceMinor, 'line_total_minor': lineTotal,
         });
         final recipeRows = await txn.query('recipes',
           where: 'menu_item_id = ? AND is_active = 1',
@@ -180,20 +254,17 @@ class BillingRepository {
           'amount_minor': payment.amountMinor, 'status': 'captured', 'received_at': now,
         });
       }
-      if (customerId != null) {
-        final earnedPoints = total ~/ 10000;
-        if (earnedPoints > 0) {
-          final customerRows = await txn.query('customers',
-            where: 'id = ? AND branch_id = ?', whereArgs: [customerId, branchId], limit: 1);
-          if (customerRows.isEmpty) throw StateError('Selected customer was not found.');
-          final current = customerRows.first['loyalty_points']! as int;
-          await txn.update('customers', {'loyalty_points': current + earnedPoints},
-            where: 'id = ?', whereArgs: [customerId]);
-          await txn.insert('loyalty_transactions', {
-            'id': _uuid.v4(), 'customer_id': customerId, 'bill_id': billId,
-            'points_delta': earnedPoints, 'reason': 'Earned on bill #$billNo',
-            'created_at': now,
-          });
+      if (status == 'paid') {
+        await txn.update('orders', {'status': 'completed', 'updated_at': now},
+          where: 'id = ?', whereArgs: [orderId]);
+        if (tableId != null) {
+          final otherOrders = await txn.query('orders',
+            where: "table_id = ? AND id != ? AND status = 'open'",
+            whereArgs: [tableId, orderId], limit: 1);
+          if (otherOrders.isEmpty) {
+            await txn.update('dining_tables', {'status': 'free'},
+              where: 'id = ?', whereArgs: [tableId]);
+          }
         }
       }
       if (customerId != null) {
@@ -213,11 +284,263 @@ class BillingRepository {
         }
       }
       if (tableId != null) {
-        await txn.update('dining_tables', {'status': 'occupied'},
+        var tableStatus = 'occupied';
+        if (status == 'paid') {
+          final otherOpenOrders = await txn.query('orders',
+            where: "table_id = ? AND id != ? AND status = 'open'",
+            whereArgs: [tableId, orderId], limit: 1);
+          tableStatus = otherOpenOrders.isEmpty ? 'free' : 'occupied';
+        }
+        await txn.update('dining_tables', {'status': tableStatus},
           where: 'id = ?', whereArgs: [tableId]);
       }
+      final orderItems = await txn.query('order_items', where: 'order_id = ?', whereArgs: [orderId]);
+      final orderItemIds = orderItems.map((row) => row['id']! as String).toList();
+      final modifiers = <Map<String, Object?>>[];
+      for (final itemId in orderItemIds) {
+        modifiers.addAll(await txn.query('order_item_modifiers',
+          where: 'order_item_id = ?', whereArgs: [itemId]));
+      }
+      final tickets = await txn.query('kot_tickets', where: 'order_id = ?', whereArgs: [orderId]);
+      final kotItems = <Map<String, Object?>>[];
+      for (final ticket in tickets) {
+        kotItems.addAll(await txn.query('kot_items',
+          where: 'kot_ticket_id = ?', whereArgs: [ticket['id']]));
+      }
+      final movements = await txn.query('stock_movements',
+        where: "reference_type = 'bill' AND reference_id = ?", whereArgs: [billId]);
+      final ingredientIds = movements.map((row) => row['ingredient_id'] as String).toSet().toList();
+      final ingredients = <Map<String, Object?>>[];
+      for (final ingredientId in ingredientIds) {
+        ingredients.addAll(await txn.query('ingredients',
+          where: 'id = ? AND branch_id = ?', whereArgs: [ingredientId, branchId]));
+      }
+      final tables = <String, List<Map<String, Object?>>>{
+        if (tableId != null) 'halls': await txn.rawQuery('SELECT h.* FROM halls h JOIN dining_tables t ON t.hall_id=h.id WHERE t.id=?', [tableId]),
+        if (tableId != null) 'dining_tables': await txn.query('dining_tables',
+          where: 'id = ?', whereArgs: [tableId]),
+        if (customerId != null) 'customers': await txn.query('customers',
+          where: 'id = ? AND branch_id = ?', whereArgs: [customerId, branchId]),
+        'orders': await txn.query('orders', where: 'id = ?', whereArgs: [orderId]),
+        'order_items': orderItems,
+        'order_item_modifiers': modifiers,
+        'bills': await txn.query('bills', where: 'id = ?', whereArgs: [billId]),
+        'bill_orders': await txn.query('bill_orders', where: 'bill_id = ?', whereArgs: [billId]),
+        'bill_items': await txn.query('bill_items', where: 'bill_id = ?', whereArgs: [billId]),
+        'bill_adjustments': await txn.query('bill_adjustments', where: 'bill_id = ?', whereArgs: [billId]),
+        'payments': await txn.query('payments', where: 'bill_id = ?', whereArgs: [billId]),
+        'kot_tickets': tickets,
+        'kot_items': kotItems,
+        'ingredients': ingredients,
+        'stock_movements': movements,
+        if (customerId != null) 'loyalty_transactions': await txn.query(
+          'loyalty_transactions', where: 'bill_id = ?', whereArgs: [billId]),
+      };
+      await SyncOutbox.enqueue(txn,
+        branchId: branchId, aggregateType: 'order_checkout',
+        aggregateId: orderId, tables: tables);
       return CheckoutResult(billId: billId, orderId: orderId, billNo: billNo, totalMinor: total,
         paidMinor: paymentMinor, status: status);
+    });
+  }
+
+  Future<CheckoutResult> settleOpenOrder({
+    required String branchId,
+    required String orderId,
+    required String shiftId,
+    required String userId,
+    required List<({String method, int amountMinor})> payments,
+  }) async {
+    if (payments.isEmpty || payments.every((payment) => payment.amountMinor == 0)) {
+      throw ArgumentError('Payment amount enter karein.');
+    }
+    if (payments.any((payment) => payment.amountMinor < 0 || payment.method.trim().isEmpty)) {
+      throw ArgumentError('Payment method ya amount invalid hai.');
+    }
+    final now = DateTime.now().toUtc().toIso8601String();
+    return database.transaction((txn) async {
+      final shiftRows = await txn.rawQuery("""
+        SELECT s.id FROM shifts s JOIN cash_drawers d ON d.id=s.drawer_id
+        WHERE s.id=? AND s.cashier_id=? AND d.branch_id=? AND d.is_active=1 AND s.status='open'
+        LIMIT 1
+      """, [shiftId, userId, branchId]);
+      if (shiftRows.isEmpty) throw StateError('Cashier shift open nahi hai.');
+
+      final selectedRows = await txn.query('orders',
+        where: "id=? AND branch_id=? AND status='open'",
+        whereArgs: [orderId, branchId], limit: 1);
+      if (selectedRows.isEmpty) throw StateError('Open order nahi mila ya pehle settle ho chuka hai.');
+      final selected = selectedRows.first;
+      final tableId = selected['table_id'] as String?;
+      final openOrders = tableId == null
+          ? selectedRows
+          : await txn.query('orders',
+              where: "branch_id=? AND table_id=? AND status='open'",
+              whereArgs: [branchId, tableId], orderBy: 'opened_at ASC');
+      final orderIds = openOrders.map((row) => row['id'] as String).toList();
+      if (orderIds.isEmpty) throw StateError('Is table par koi pending order nahi hai.');
+      final placeholders = List.filled(orderIds.length, '?').join(',');
+
+      final linkedBills = await txn.rawQuery("""
+        SELECT DISTINCT b.* FROM bills b
+        JOIN bill_orders bo ON bo.bill_id=b.id
+        WHERE bo.order_id IN ($placeholders)
+        ORDER BY b.created_at DESC LIMIT 1
+      """, orderIds);
+      late String billId;
+      late int billNo;
+      late int total;
+      final newlyAddedItems = <Map<String, Object?>>[];
+      if (linkedBills.isEmpty) {
+        final allItems = await txn.rawQuery(
+          'SELECT * FROM order_items WHERE order_id IN ($placeholders) ORDER BY added_at',
+          orderIds);
+        if (allItems.isEmpty) throw StateError('Pending table orders mein items nahi hain.');
+        final subtotalBig = allItems.fold<BigInt>(BigInt.zero, (sum, item) =>
+          sum + (BigInt.from(item['unit_price_minor'] as int) *
+            BigInt.from(item['qty_milli'] as int) ~/ BigInt.from(1000)));
+        if (subtotalBig > BigInt.from(9000000000000000)) {
+          throw ArgumentError('Order total supported limit se zyada hai.');
+        }
+        final subtotal = subtotalBig.toInt();
+        final nextBill = await txn.rawQuery(
+          'SELECT COALESCE(MAX(bill_no),0)+1 AS next_no FROM bills WHERE branch_id=?',
+          [branchId]);
+        billId = _uuid.v4();
+        billNo = nextBill.first['next_no'] as int;
+        total = subtotal;
+        await txn.insert('bills', {
+          'id': billId, 'branch_id': branchId, 'order_id': orderIds.first,
+          'bill_no': billNo, 'subtotal_minor': subtotal, 'discount_minor': 0,
+          'tax_minor': 0, 'service_charge_minor': 0, 'total_minor': total,
+          'status': 'unpaid', 'created_at': now, 'posted_at': now,
+        });
+        for (final id in orderIds) {
+          await txn.insert('bill_orders', {'id': _uuid.v4(), 'bill_id': billId, 'order_id': id});
+        }
+        newlyAddedItems.addAll(allItems);
+      } else {
+        final bill = linkedBills.first;
+        if (bill['status'] == 'paid') throw StateError('Ye table bill pehle hi paid hai.');
+        billId = bill['id'] as String;
+        billNo = bill['bill_no'] as int;
+        final linkedRows = await txn.query('bill_orders',
+          columns: ['order_id'], where: 'bill_id=?', whereArgs: [billId]);
+        final linkedIds = linkedRows.map((row) => row['order_id'] as String).toSet();
+        final newOrderIds = orderIds.where((id) => !linkedIds.contains(id)).toList();
+        if (newOrderIds.isNotEmpty) {
+          final newPlaceholders = List.filled(newOrderIds.length, '?').join(',');
+          newlyAddedItems.addAll(await txn.rawQuery(
+            'SELECT * FROM order_items WHERE order_id IN ($newPlaceholders) ORDER BY added_at',
+            newOrderIds));
+          for (final id in newOrderIds) {
+            await txn.insert('bill_orders', {'id': _uuid.v4(), 'bill_id': billId, 'order_id': id});
+          }
+        }
+        final currentSubtotal = bill['subtotal_minor'] as int;
+        final addedSubtotal = newlyAddedItems.fold<int>(0, (sum, item) =>
+          sum + (BigInt.from(item['unit_price_minor'] as int) *
+            BigInt.from(item['qty_milli'] as int) ~/ BigInt.from(1000)).toInt());
+        total = (bill['total_minor'] as int) + addedSubtotal;
+        await txn.update('bills', {
+          'subtotal_minor': currentSubtotal + addedSubtotal,
+          'total_minor': total,
+        }, where: 'id=?', whereArgs: [billId]);
+      }
+
+      for (final item in newlyAddedItems) {
+        final lineTotal = (BigInt.from(item['unit_price_minor'] as int) *
+          BigInt.from(item['qty_milli'] as int) ~/ BigInt.from(1000)).toInt();
+        await txn.insert('bill_items', {
+          'id': _uuid.v4(), 'bill_id': billId,
+          'order_item_id': item['id'], 'item_name_snapshot': item['item_name_snapshot'],
+          'qty_milli': item['qty_milli'], 'unit_price_minor': item['unit_price_minor'],
+          'line_total_minor': lineTotal,
+        });
+        final menuItemId = item['menu_item_id'] as String?;
+        if (menuItemId == null) continue;
+        final recipes = await txn.query('recipes',
+          where: 'menu_item_id=? AND is_active=1', whereArgs: [menuItemId], limit: 1);
+        if (recipes.isEmpty) continue;
+        final recipeLines = await txn.query('recipe_lines',
+          where: 'recipe_id=?', whereArgs: [recipes.first['id']]);
+        for (final line in recipeLines) {
+          final ingredientId = line['ingredient_id'] as String;
+          final requiredQty = ((line['quantity_milli'] as int) *
+            (item['qty_milli'] as int) / 1000).ceil();
+          final stock = await txn.query('ingredients',
+            where: 'id=? AND branch_id=?', whereArgs: [ingredientId, branchId], limit: 1);
+          if (stock.isEmpty || (stock.first['current_stock_milli'] as int) < requiredQty) {
+            throw StateError('Recipe stock kam hai. Billing se pehle inventory check karein.');
+          }
+          await txn.update('ingredients',
+            {'current_stock_milli': (stock.first['current_stock_milli'] as int) - requiredQty},
+            where: 'id=?', whereArgs: [ingredientId]);
+          await txn.insert('stock_movements', {
+            'id': _uuid.v4(), 'ingredient_id': ingredientId,
+            'movement_type': 'sale_usage', 'quantity_milli': -requiredQty,
+            'unit_cost_minor': 0, 'reference_type': 'bill', 'reference_id': billId,
+            'created_at': now,
+          });
+        }
+      }
+
+      final paidRows = await txn.rawQuery("""
+        SELECT COALESCE(SUM(amount_minor),0) AS paid
+        FROM payments WHERE bill_id=? AND status='captured'
+      """, [billId]);
+      final alreadyPaid = paidRows.first['paid'] as int;
+      final paymentTotal = payments.fold<int>(0, (sum, payment) => sum + payment.amountMinor);
+      if (paymentTotal <= 0 || paymentTotal > total - alreadyPaid) {
+        throw ArgumentError('Payment remaining bill se zyada ya zero hai.');
+      }
+      for (final payment in payments.where((payment) => payment.amountMinor > 0)) {
+        await txn.insert('payments', {
+          'id': _uuid.v4(), 'bill_id': billId, 'shift_id': shiftId,
+          'method': payment.method, 'amount_minor': payment.amountMinor,
+          'status': 'captured', 'received_at': now,
+        });
+      }
+      final paidNow = alreadyPaid + paymentTotal;
+      final status = paidNow >= total ? 'paid' : 'partial';
+      await txn.update('bills', {'status': status, 'posted_at': now},
+        where: 'id=?', whereArgs: [billId]);
+      await txn.update('orders', {'updated_at': now},
+        where: 'id IN ($placeholders)', whereArgs: orderIds);
+      if (status == 'paid') {
+        await txn.update('orders', {'status': 'completed', 'updated_at': now},
+          where: 'id IN ($placeholders)', whereArgs: orderIds);
+        if (tableId != null) {
+          final otherOrders = await txn.query('orders',
+            where: "table_id=? AND id NOT IN ($placeholders) AND status='open'",
+            whereArgs: [tableId, ...orderIds], limit: 1);
+          if (otherOrders.isEmpty) {
+            await txn.update('dining_tables', {'status': 'free'},
+              where: 'id=?', whereArgs: [tableId]);
+          }
+        }
+      }
+      final allItems = await txn.rawQuery(
+        'SELECT * FROM order_items WHERE order_id IN ($placeholders) ORDER BY added_at',
+        orderIds);
+      await SyncOutbox.enqueue(txn,
+        branchId: branchId, aggregateType: 'table_order_settlement',
+        aggregateId: billId,
+        tables: {
+          'orders': await txn.query('orders', where: 'id IN ($placeholders)', whereArgs: orderIds),
+          'order_items': allItems,
+          'bills': await txn.query('bills', where: 'id=?', whereArgs: [billId]),
+          'bill_orders': await txn.query('bill_orders', where: 'bill_id=?', whereArgs: [billId]),
+          'bill_items': await txn.query('bill_items', where: 'bill_id=?', whereArgs: [billId]),
+          'payments': await txn.query('payments', where: 'bill_id=?', whereArgs: [billId]),
+          if (tableId != null) 'dining_tables': await txn.query('dining_tables', where: 'id=?', whereArgs: [tableId]),
+          'stock_movements': await txn.query('stock_movements',
+            where: "reference_type='bill' AND reference_id=?", whereArgs: [billId]),
+          'ingredients': await txn.rawQuery('SELECT i.* FROM ingredients i JOIN stock_movements sm ON sm.ingredient_id=i.id WHERE sm.reference_type=? AND sm.reference_id=?', ['bill', billId]),
+        });
+      return CheckoutResult(
+        billId: billId, orderId: orderIds.first, billNo: billNo,
+        totalMinor: total, paidMinor: paidNow, status: status);
     });
   }
 
@@ -225,7 +548,7 @@ class BillingRepository {
     return database.raw.rawQuery('''
       SELECT t.id, t.name, h.name AS hall_name, t.capacity
       FROM dining_tables t JOIN halls h ON h.id = t.hall_id
-      WHERE h.branch_id = ? AND t.status = 'free'
+      WHERE h.branch_id = ? AND t.status != 'cleaning'
       ORDER BY h.sort_order, t.name
     ''', [branchId]);
   }

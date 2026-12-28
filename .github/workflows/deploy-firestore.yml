@@ -7,16 +7,14 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Phase 23 deployment files
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: phase-23-cloud-sync-pairing-backup
       - name: Validate deployment secret
         env:
           FIREBASE_SERVICE_ACCOUNT_POS_PRO: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_POS_PRO }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT_POS_PRO" ]; then
-            echo "::error::Repository secret FIREBASE_SERVICE_ACCOUNT_POS_PRO is missing."
+            echo "::error::Add FIREBASE_SERVICE_ACCOUNT_POS_PRO repository secret before deploying."
             exit 1
           fi
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_POS_PRO" > "$RUNNER_TEMP/firebase-service-account.json"

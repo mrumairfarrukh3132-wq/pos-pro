@@ -61,7 +61,7 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
       final user = await SecurityRepository(db).authenticate(
         _selectedUserId!, _pin.text,
       );
-      if (user == null) throw StateError('PIN ghalat hai ya account inactive hai.');
+      if (user == null) throw StateError('Password ghalat hai ya account inactive hai.');
       await PosSessionStore.signIn(user['id'] as String, roles: user['roles'] as String? ?? '');
       if (!mounted) return;
       final roles = (user['roles'] as String? ?? '').toLowerCase();
@@ -98,13 +98,19 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                     Text('POS PRO', textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
                     const SizedBox(height: 6),
-                    const Text('Staff login • Select your own account',
+                    const Text('Secure staff login • Select your account',
                       textAlign: TextAlign.center),
                     const SizedBox(height: 26),
-                    if (_users.isEmpty)
+                    if (_users.isEmpty) ...[
                       const Text('Abhi staff account nahi bana. Pehle owner account setup karein.',
-                        textAlign: TextAlign.center)
-                    else ...[
+                        textAlign: TextAlign.center),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: () => context.go('/shifts'),
+                        icon: const Icon(Icons.store_mall_directory_outlined),
+                        label: const Text('Owner account setup'),
+                      ),
+                    ] else ...[
                       DropdownButtonFormField<String>(
                         value: _selectedUserId,
                         decoration: const InputDecoration(labelText: 'Staff account', border: OutlineInputBorder()),
@@ -118,9 +124,9 @@ class _StaffLoginScreenState extends ConsumerState<StaffLoginScreen> {
                       TextField(
                         controller: _pin,
                         obscureText: true,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        decoration: const InputDecoration(labelText: 'Your PIN', border: OutlineInputBorder()),
+                        keyboardType: TextInputType.visiblePassword,
+                        maxLength: 64,
+                        decoration: const InputDecoration(labelText: 'Your password', border: OutlineInputBorder()),
                         onSubmitted: (_) => _busy ? null : _login(),
                       ),
                       const SizedBox(height: 12),

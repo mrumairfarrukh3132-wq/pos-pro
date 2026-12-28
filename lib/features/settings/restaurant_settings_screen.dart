@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
+import '../../core/branding/restaurant_logo.dart';
+import '../../core/widgets/pos_navigation.dart';
 import 'restaurant_profile_provider.dart';
 import 'restaurant_profile_repository.dart';
 
@@ -22,6 +25,7 @@ class _RestaurantSettingsScreenState
   final _currencyController = TextEditingController(text: 'PKR');
   String? _loadedBusinessId;
   bool _saving = false;
+  bool _saved = false;
 
   @override
   void dispose() {
@@ -43,7 +47,7 @@ class _RestaurantSettingsScreenState
 
   Future<void> _save(RestaurantProfile profile) async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
+    setState(() { _saving = true; _saved = false; });
     try {
       final database = await ref.read(posDatabaseProvider.future);
       await RestaurantProfileRepository(database).save(RestaurantProfile(
@@ -56,9 +60,9 @@ class _RestaurantSettingsScreenState
       ));
       ref.invalidate(restaurantProfileProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Restaurant profile saved successfully.')),
-        );
+        setState(() { _saving = false; _saved = true; });
+        await Future<void>.delayed(const Duration(milliseconds: 550));
+        if (mounted && context.canPop()) context.pop();
       }
     } catch (error) {
       if (mounted) {
@@ -75,7 +79,9 @@ class _RestaurantSettingsScreenState
   Widget build(BuildContext context) {
     final profileAsync = ref.watch(restaurantProfileProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Restaurant settings')),
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),title: const Text('Restaurant settings')),
       body: profileAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stack) => Center(
@@ -116,7 +122,9 @@ class _RestaurantSettingsScreenState
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
+                const RestaurantLogoSettingsCard(),
+                const SizedBox(height: 18),
                 Form(
                   key: _formKey,
                   child: Column(
@@ -179,21 +187,24 @@ class _RestaurantSettingsScreenState
                       ),
                       const SizedBox(height: 10),
                       FilledButton.icon(
-                        onPressed: _saving ? null : () => _save(profile),
-                        icon: _saving
+                        onPressed: _saving || _saved ? null : () => _save(profile),
+                        style: FilledButton.styleFrom(backgroundColor: _saved ? Colors.green : null),
+                        icon: _saved
+                            ? const Icon(Icons.check_rounded)
+                            : _saving
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.save_rounded),
-                        label: Text(_saving ? 'Saving...' : 'Save restaurant details'),
+                        label: Text(_saved ? 'Saved' : _saving ? 'Saving...' : 'Save restaurant details'),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 24),
-                const ListTile(
+                const SizedBox(height: 18),
+                const SizedBox(height: 24),                const ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.phone_android_rounded),
                   title: Text('Offline storage'),

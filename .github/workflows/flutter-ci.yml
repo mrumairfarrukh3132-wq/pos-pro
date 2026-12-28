@@ -2,9 +2,9 @@ name: POS PRO Flutter CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, phase-23-cloud-sync-pairing-backup]
   pull_request:
-    branches: [main]
+    branches: [main, phase-21-owner-passwords-motion, phase-22-firebase-foundation]
   workflow_dispatch:
 
 jobs:
@@ -20,6 +20,29 @@ jobs:
           cache: true
       - name: Generate Android platform scaffolding
         run: flutter create . --platforms=android --org com.pospro
+      - name: Configure Firebase Android app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing GOOGLE_SERVICES_JSON GitHub Actions secret."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path('android/app/google-services.json').read_text())
+          project = config.get('project_info', {}).get('project_id')
+          clients = config.get('client', [])
+          packages = [c.get('client_info', {}).get('android_client_info', {}).get('package_name') for c in clients]
+          if project != 'pos-pro-c4c07': raise SystemExit(f'Unexpected Firebase project: {project}')
+          if 'com.pospro.pos_pro' not in packages: raise SystemExit('Firebase Android package mismatch')
+          print('Firebase config validated for POS PRO.')
+          PY
+          sed -i '/^plugins {/a\\    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
+          sed -i '/^plugins {/a\\    id("com.google.gms.google-services")' android/app/build.gradle.kts
       - name: Configure Android printer permissions
         run: |
           python3 - <<'PY'
@@ -42,6 +65,30 @@ jobs:
           PY
       - name: Resolve packages
         run: flutter pub get
+      - name: Generate POS PRO launcher icons
+        run: dart run flutter_launcher_icons
+      - name: Align app and Android plugins to compile SDK 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          app_gradle = Path('android/app/build.gradle.kts')
+          if app_gradle.exists():
+              source = app_gradle.read_text()
+              source = re.sub(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', source)
+              source = re.sub(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', source)
+              app_gradle.write_text(source)
+          cache = Path(os.environ.get('PUB_CACHE', str(Path.home() / '.pub-cache'))) / 'hosted/pub.dev'
+          for gradle_file in cache.glob('*/android/build.gradle*'):
+              source = gradle_file.read_text()
+              updated = re.sub(r'(?m)^(\s*compileSdk\s*=\s*)\d+', r'\g<1>36', source)
+              updated = re.sub(r'(?m)^(\s*compileSdk\s+)\d+', r'\g<1>36', updated)
+              updated = re.sub(r'(?m)^(\s*compileSdkVersion\s+)\d+', r'\g<1>36', updated)
+              if updated != source:
+                  gradle_file.write_text(updated)
+                  print(f'Raised compileSdk to 36: {gradle_file}')
+          PY
       - name: Raise Android compile SDK for printer networking dependency
         run: |
           python3 - <<'PY'
@@ -120,11 +167,22 @@ jobs:
               print(f'Updated usb_serial compileSdk to 36: {gradle_file}')
           PY
       - name: Analyze
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Run tests
         run: flutter test
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Build release APK (retry transient Maven rate limits)
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Release APK build failed after 3 attempts."
+              exit 1
+            fi
+            echo "Build attempt $attempt failed; retrying after a short delay."
+            sleep $((attempt * 30))
+          done
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

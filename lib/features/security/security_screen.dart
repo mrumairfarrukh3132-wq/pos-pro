@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'security_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
 
 class SecurityScreen extends ConsumerStatefulWidget {
  const SecurityScreen({super.key});
@@ -28,21 +29,21 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
   finally{if(mounted)setState(()=>busy=false);}
  }
  Future<void> addStaff() async{
-  final name=TextEditingController(),pin=TextEditingController();String? roleId=roles.isEmpty?null:roles.first['id'] as String;
+  final name=TextEditingController(),password=TextEditingController();String? roleId=roles.isEmpty?null:roles.first['id'] as String;
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,ss)=>AlertDialog(
    title:const Text('Add staff'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
     TextField(controller:name,decoration:const InputDecoration(labelText:'Staff name')),
-    TextField(controller:pin,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'4–6 digit PIN')),
+    TextField(controller:password,obscureText:true,keyboardType:TextInputType.visiblePassword,maxLength:64,decoration:const InputDecoration(labelText:'Initial password (8–64 characters)')),
     DropdownButtonFormField<String>(value:roleId,decoration:const InputDecoration(labelText:'Role'),
      items:roles.map((r)=>DropdownMenuItem(value:r['id'] as String,child:Text(r['name'] as String))).toList(),onChanged:(v)=>ss(()=>roleId=v)),
    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Create'))])));
-  if(ok==true&&roleId!=null)await run(()=>repo!.addUser(branchId!,name.text,pin.text,roleId!));name.dispose();pin.dispose();
+  if(ok==true&&roleId!=null)await run(()=>repo!.addUser(branchId!,name.text,password.text,roleId!));name.dispose();password.dispose();
  }
  Future<void> resetPin(Map<String,Object?> user) async{
-  final pin=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-   title:Text('Reset PIN: '+(user['display_name'] as String)),content:TextField(controller:pin,obscureText:true,keyboardType:TextInputType.number,maxLength:6,decoration:const InputDecoration(labelText:'New 4–6 digit PIN')),
+  final password=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+   title:Text('Reset password: '+(user['display_name'] as String)),content:TextField(controller:password,obscureText:true,keyboardType:TextInputType.visiblePassword,maxLength:64,decoration:const InputDecoration(labelText:'New password (8–64 characters)')),
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))]));
-  if(ok==true)await run(()=>repo!.resetPin(branchId!,user['id'] as String,pin.text));pin.dispose();
+  if(ok==true)await run(()=>repo!.resetPassword(branchId!,user['id'] as String,password.text));password.dispose();
  }
  Future<void> addRole() async{
   final name=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -65,18 +66,20 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> with SingleTick
   await refresh();
  }
  @override Widget build(BuildContext context)=>Scaffold(
-  appBar:AppBar(title:const Text('Users, roles & security'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))],
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+  appBar: AppBar(leading: const PosMenuButton(),title:const Text('Users, roles & security'),actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh))],
    bottom:TabBar(controller:tabs,tabs:const[Tab(text:'Staff'),Tab(text:'Roles'),Tab(text:'Audit')])),
   floatingActionButton:!ready?null:tabs.index==0?FloatingActionButton.extended(onPressed:busy?null:addStaff,icon:const Icon(Icons.person_add),label:const Text('Add staff')):
    tabs.index==1?FloatingActionButton.extended(onPressed:busy?null:addRole,icon:const Icon(Icons.add),label:const Text('Add role')):null,
   body:!ready?Center(child:error==null?const CircularProgressIndicator():Text(error!)):TabBarView(controller:tabs,children:[
    RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
-    const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('PIN security'),subtitle:Text('Staff PINs are stored as salted cryptographic hashes, not plain text.'))),
+    const Card(child:ListTile(leading:Icon(Icons.lock_outline),title:Text('Password security'),subtitle:Text('Staff passwords are stored as salted cryptographic hashes, not plain text.'))),
     if(staff.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('No staff accounts yet. Add staff to get started.')),
     ...staff.map((u)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(u['display_name'] as String),
      subtitle:Text((u['roles']??'No role').toString()+' • '+((u['is_active'] as int)==1?'Active':'Inactive')),
-     trailing:PopupMenuButton<String>(onSelected:(v){if(v=='pin')resetPin(u);if(v=='toggle')run(()=>repo!.active(branchId!,u['id'] as String,(u['is_active'] as int)!=1));},
-      itemBuilder:(_)=>[const PopupMenuItem(value:'pin',child:Text('Reset PIN')),PopupMenuItem(value:'toggle',child:Text((u['is_active'] as int)==1?'Deactivate':'Activate'))])))),
+     trailing:PopupMenuButton<String>(onSelected:(v){if(v=='password')resetPin(u);if(v=='toggle')run(()=>repo!.active(branchId!,u['id'] as String,(u['is_active'] as int)!=1));},
+      itemBuilder:(_)=>[const PopupMenuItem(value:'password',child:Text('Reset password')),PopupMenuItem(value:'toggle',child:Text((u['is_active'] as int)==1?'Deactivate':'Activate'))])))),
    ])),
    RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(12),children:[
     const Card(child:ListTile(leading:Icon(Icons.admin_panel_settings),title:Text('Role-based permissions'),subtitle:Text('Select a role to control allowed actions. Owner permissions are protected.'))),

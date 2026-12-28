@@ -1,31 +1,48 @@
 # POS PRO
 
-Offline-first universal restaurant point of sale for Android phones and tablets.
+Offline-first restaurant point of sale for Android phones and tablets.
 
-## Project status
-**Phase 1 — Foundation:** in progress. This repository is the source of truth.
+## Delivery status
+
+The current delivery includes restaurant branding/settings, menu management, halls and tables, order taking, billing and payments, KOT workflows, shift cash management, reports, inventory, customers, PIN-based staff roles, local-network sync, local database backup/restore, and printer configuration.
+
+Phase 23 adds owner-approved Firestore device pairing and branch-scoped event sync. Firestore security rules have been deployed successfully to Firebase project `pos-pro-c4c07`. The existing local staff PIN/password login remains unchanged; Firebase anonymous identity identifies an installation, not a staff member.
+
+The app remains offline-first. Cloud sync is not a complete database replication service yet:
+- Existing event producers cover checkout/sales, KOT status, and supported inventory mutations.
+- Menu/catalog master-data changes, all settings, and row deletions do not yet have complete cloud outbox coverage.
+- Cloud sync retries while the app is foregrounded; guaranteed OS background execution is not implemented.
+- Staff PIN/password credentials and raw SQLite database files are not uploaded to cloud.
+- Pairing currently requires restoring the same local database backup first; the joining device enters the pairing code manually rather than scanning the QR.
+
+Automated Flutter analysis, tests and Android release build passed on the Phase 23 source commit before the current migration-test update. CI must pass again on the latest commit before release. Physical printer, phone/tablet, local network, hotspot and second-device restore checks still require real hardware.
+
+See [final audit](docs/FINAL_AUDIT.md), [Firebase setup](docs/FIREBASE_SETUP.md), [Phase 23 cloud sync](docs/PHASE_23_CLOUD_SYNC.md), and [QA checklist](docs/QA_RELEASE_CHECKLIST.md).
 
 ## Technology
+
 - Flutter / Dart
 - SQLite local database
 - Riverpod state management
 - GoRouter navigation
-- ESC/POS thermal printer integration (later phase)
-- GitHub Actions Android builds (later phase)
+- ESC/POS printer integration
+- Firebase Authentication and Cloud Firestore for optional owner-approved cloud sync
+- GitHub Actions Android release builds
 
 ## Core principles
+
 1. Offline-first: billing and kitchen workflows must work without internet.
 2. Financial integrity: money is stored as integer minor units (paisa), never floating point.
 3. Auditability: financial records are voided/reversed with reasons, not silently deleted.
 4. Historical accuracy: order lines snapshot item names, prices, taxes and discounts.
 5. Shift traceability: every cash movement is linked to a cash drawer and active shift.
-6. Multi-device networking is an optional local-network layer; one-device mode works independently.
+6. Multi-device networking is optional; cloud/local sync limitations and conflict handling must be understood before production use.
 
 ## Development
-Install Flutter stable, then run:
+
 ```sh
 flutter pub get
-flutter run
+flutter analyze --no-fatal-infos
+flutter test
+flutter build apk --release
 ```
-
-Database and architecture decisions are documented in docs/.

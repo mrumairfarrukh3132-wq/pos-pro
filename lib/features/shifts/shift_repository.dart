@@ -84,18 +84,18 @@ class ShiftRepository {
     required String drawerId,
     required String branchId,
     required String cashierName,
-    required String cashierPin,
-    required String confirmPin,
+    required String cashierPassword,
+    required String confirmPassword,
     required int openingCashMinor,
   }) async {
     final name = cashierName.trim();
     if (name.isEmpty) throw ArgumentError('Cashier ka naam zaroori hai.');
     if (openingCashMinor < 0) throw ArgumentError('Opening cash negative nahi ho sakta.');
-    if (cashierPin.length < 4 || cashierPin.length > 6 ||
-        !cashierPin.codeUnits.every((digit) => digit >= 48 && digit <= 57)) {
+    if (cashierPassword.length < 4 || cashierPassword.length > 6 ||
+        !cashierPassword.codeUnits.every((digit) => digit >= 48 && digit <= 57)) {
       throw ArgumentError('PIN 4 se 6 digits ka hona chahiye.');
     }
-    if (cashierPin != confirmPin) {
+    if (cashierPassword != confirmPassword) {
       throw ArgumentError('PIN aur confirmation match nahi karte.');
     }
     await database.transaction((txn) async {
@@ -115,14 +115,14 @@ class ShiftRepository {
           whereArgs: [branchId, name], limit: 1);
       final cashierId = users.isNotEmpty ? users.first['id']! as String : _uuid.v4();
       final existingPinHash = users.isNotEmpty ? users.first['pin_hash'] as String? : null;
-      if (existingPinHash != null && !_verifyPin(cashierPin, existingPinHash)) {
-        throw StateError('Cashier PIN ghalat hai.');
+      if (existingPinHash != null && !_verifyPin(cashierPassword, existingPinHash)) {
+        throw StateError('Cashier password ghalat hai.');
       }
-      final pinHash = existingPinHash ?? _hashPin(cashierPin);
+      final pinHash = existingPinHash ?? _hashPin(cashierPassword);
       if (users.isEmpty) {
-        final priorUsers = await txn.query('users', where: 'branch_id = ?', whereArgs: [branchId], limit: 1);
+        final priorUsers = await txn.query('users', where: 'branch_id = ? AND is_active = 1', whereArgs: [branchId], limit: 1);
         if (priorUsers.isNotEmpty) {
-          throw StateError('Naya cashier pehle Users, roles & security mein create karein.');
+          throw StateError('Naya staff member pehle Owner se add karwayein.');
         }
         await txn.insert('users', {
           'id': cashierId, 'branch_id': branchId, 'display_name': name,

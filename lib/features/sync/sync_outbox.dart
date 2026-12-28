@@ -1,0 +1,62 @@
+import 'dart:convert';
+
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class SyncOutbox {
+  static const _uuid = Uuid();
+
+  static Future<void> enqueue(
+    Transaction txn, {
+    required String branchId,
+    required String aggregateType,
+    required String aggregateId,
+    required Map<String, List<Map<String, Object?>>> tables,
+  }) async {
+    if (branchId.trim().isEmpty || aggregateType.trim().isEmpty ||
+        aggregateId.trim().isEmpty || tables.isEmpty) {
+      throw ArgumentError('Sync snapshot identity/data missing hai.');
+    }
+    final preferences = await SharedPreferences.getInstance();
+    final preferenceKey = 'pos_pro_local_sync_device_id_$branchId';
+    var deviceId = preferences.getString(preferenceKey);
+    if (deviceId == null || deviceId.isEmpty) {
+      deviceId = _uuid.v4();
+      await preferences.setString(preferenceKey, deviceId);
+    }
+    final device = await txn.query('devices', columns: ['id'],
+      where: 'id = ? AND branch_id = ?', whereArgs: [deviceId, branchId], limit: 1);
+    if (device.isEmpty) {
+      await txn.insert('devices', {
+        'id': deviceId,
+        'branch_id': branchId,
+        'device_name': 'This device',
+        'device_role': 'pos',
+        'last_seen_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+    final payload = <String, Object?>{
+      'schemaVersion': 1,
+      'branchId': branchId,
+      'tables': tables,
+    };
+    await txn.insert('sync_outbox', {
+      'id': _uuid.v4(),
+      'device_id': deviceId,
+      'event_uuid': _uuid.v4(),
+      'aggregate_type': aggregateType,
+      'aggregate_id': aggregateId,
+      'payload_json': jsonEncode(payload),
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'retry_count': 0,
+    });
+  }
+
+  static Future<List<Map<String, Object?>>> rows(
+    Transaction txn,
+    String table, {
+    required String where,
+    required List<Object?> whereArgs,
+  }) => txn.query(table, where: where, whereArgs: whereArgs);
+}

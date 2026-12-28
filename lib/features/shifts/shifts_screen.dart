@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/database/database_provider.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'shift_repository.dart';
+import '../../core/widgets/pos_navigation.dart';
+import '../security/session_store.dart';
 
 class ShiftsScreen extends ConsumerStatefulWidget {
   const ShiftsScreen({super.key});
@@ -15,8 +18,8 @@ class ShiftsScreen extends ConsumerStatefulWidget {
 class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   final _cashier = TextEditingController(text: 'Owner');
   final _opening = TextEditingController(text: '0');
-  final _pin = TextEditingController();
-  final _confirmPin = TextEditingController();
+  final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   bool _busy = false;
   Map<String, Object?>? _drawer;
   Map<String, Object?>? _shift;
@@ -39,7 +42,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
 
   @override
-  void dispose() { _cashier.dispose(); _opening.dispose(); _pin.dispose(); _confirmPin.dispose(); super.dispose(); }
+  void dispose() { _cashier.dispose(); _opening.dispose(); _password.dispose(); _confirmPassword.dispose(); super.dispose(); }
 
   Future<void> _load() async {
     final profile = await ref.read(restaurantProfileProvider.future);
@@ -71,8 +74,27 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final profile = await ref.read(restaurantProfileProvider.future);
     await repo.openShift(drawerId: _drawer!['id']! as String,
       branchId: profile.branchId, cashierName: _cashier.text,
-      cashierPin: _pin.text, confirmPin: _confirmPin.text,
+      cashierPassword: _password.text, confirmPassword: _confirmPassword.text,
       openingCashMinor: _minor(_opening.text));
+    final db = await ref.read(posDatabaseProvider.future);
+    final users = await db.raw.rawQuery("""
+      SELECT u.id, GROUP_CONCAT(r.name, ', ') AS roles
+      FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id
+      LEFT JOIN roles r ON r.id=ur.role_id
+      WHERE u.branch_id=? AND u.display_name=? AND u.is_active=1
+      GROUP BY u.id LIMIT 1
+    """, [profile.branchId, _cashier.text.trim()]);
+    if (users.isNotEmpty) {
+      final user = users.first;
+      final roles = user['roles'] as String? ?? '';
+      await PosSessionStore.signIn(user['id'] as String, roles: roles);
+      if (mounted) {
+        final role = roles.toLowerCase();
+        context.go(role.contains('kitchen') ? '/kot'
+          : role.contains('order taker') || role.contains('waiter') ? '/order-entry'
+          : '/dashboard');
+      }
+    }
   }
 
   Future<void> _movement(String type, String title) async {
@@ -219,7 +241,9 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
     final profile = ref.watch(restaurantProfileProvider);
     final db = ref.watch(posDatabaseProvider);
     return Scaffold(
-      appBar: AppBar(
+      drawer: const PosNavigationDrawer(),
+      bottomNavigationBar: const PosBottomNavigationBar(),
+      appBar: AppBar(leading: const PosMenuButton(),
         title: const Text('Cash drawer & shifts'),
         actions: [
           IconButton(
@@ -255,10 +279,10 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
                   TextField(controller: _cashier, decoration: const InputDecoration(labelText: 'Cashier name')),
                   TextField(controller: _opening, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Opening float (Rs)')),
-                  TextField(controller: _pin, obscureText: true, keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Cashier PIN (4–6 digits)')),
-                  TextField(controller: _confirmPin, obscureText: true, keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Confirm PIN')),
+                  TextField(controller: _password, obscureText: true, keyboardType: TextInputType.visiblePassword,
+                    decoration: const InputDecoration(labelText: 'Owner password (8–64 characters)')),
+                  TextField(controller: _confirmPassword, obscureText: true, keyboardType: TextInputType.visiblePassword,
+                    decoration: const InputDecoration(labelText: 'Confirm password')),
                   const SizedBox(height: 12),
                   FilledButton.icon(onPressed: _busy ? null : () => _run(_openShift),
                     icon: const Icon(Icons.lock_open), label: Text(_busy ? 'Please wait...' : 'Open shift')),
