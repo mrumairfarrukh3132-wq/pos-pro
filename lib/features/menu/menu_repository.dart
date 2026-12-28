@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
+import '../../core/database/active_branch.dart';
 
 class MenuCategory {
   const MenuCategory({required this.id, required this.name, required this.active});
@@ -51,9 +52,7 @@ class MenuRepository {
 
   Future<MenuData> load() async {
     final db = database.raw;
-    final branches = await db.query('branches', limit: 1);
-    if (branches.isEmpty) throw StateError('Restaurant profile is not initialized.');
-    final branchId = branches.first['id']! as String;
+    final branchId = await ActiveBranch.resolve(database);
     await _ensureCategoryStations(branchId);
     final departmentRows = await db.query('kitchen_departments',
       where: 'branch_id = ?', whereArgs: [branchId], orderBy: 'name COLLATE NOCASE');
@@ -146,7 +145,7 @@ class MenuRepository {
         }
         await txn.update('menu_items',
           {'kitchen_department_id': departments.first['id']},
-          where: 'branch_id = ? AND category_id = ?',
+          where: 'branch_id = ? AND category_id = ? AND kitchen_department_id IS NULL',
           whereArgs: [branchId, category['id']]);
       }
     });
@@ -170,7 +169,19 @@ class MenuRepository {
     final itemId = id ?? _uuid.v4();
     await database.transaction((txn) async {
       String? resolvedDepartmentId;
-      if (categoryId.isNotEmpty) {
+      if (kitchenDepartmentId != null) {
+        final selectedDepartment = await txn.query(
+          'kitchen_departments',
+          columns: ['id'],
+          where: 'id = ? AND branch_id = ?',
+          whereArgs: [kitchenDepartmentId, branchId],
+          limit: 1,
+        );
+        if (selectedDepartment.isEmpty) {
+          throw ArgumentError('Selected kitchen department does not belong to this branch.');
+        }
+        resolvedDepartmentId = kitchenDepartmentId;
+      } else if (categoryId.isNotEmpty) {
         final categoryRows = await txn.query('categories',
           columns: ['name'], where: 'id = ? AND branch_id = ?', whereArgs: [categoryId, branchId], limit: 1);
         if (categoryRows.isEmpty) throw ArgumentError('Selected category does not belong to this branch.');
@@ -203,7 +214,7 @@ class MenuRepository {
           'name': clean, 'description': description.trim(),
           'is_available': available ? 1 : 0,
           'prep_time_minutes': prepTimeMinutes,
-        }, where: 'id = ?', whereArgs: [id]);
+        }, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
       }
       final timestamp = DateTime.now().toUtc().toIso8601String();
       for (final channel in channels) {
