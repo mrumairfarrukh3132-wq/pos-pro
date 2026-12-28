@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/pos_database.dart';
+import '../../core/database/active_branch.dart';
 import '../sync/sync_outbox.dart';
 
 class QrOrderingService {
@@ -30,7 +31,7 @@ class QrOrderingService {
     );
     final addresses = interfaces
       .expand((network) => network.addresses)
-      .where((address) => !address.isLoopback && address.type == InternetAddressType.IPv4)
+      .where((address) => !address.isLoopback && address.type == InternetAddressType.IPv4 && _isPrivateIpv4(address.address))
       .toList();
     if (addresses.isEmpty) {
       throw StateError('Phone ka Wi-Fi/Hotspot IP nahi mila. Wi-Fi ya hotspot on karein.');
@@ -62,6 +63,16 @@ class QrOrderingService {
   }
 
   Future<String> tokenForTable(String branchId, String tableId) async {
+    if (await ActiveBranch.resolve(database) != branchId) {
+      throw StateError('QR table does not belong to the active branch.');
+    }
+    final tableRows = await database.raw.rawQuery("""
+      SELECT t.id FROM dining_tables t
+      JOIN halls h ON h.id = t.hall_id
+      WHERE t.id = ? AND h.branch_id = ? AND t.is_active = 1
+      LIMIT 1
+    """, [tableId, branchId]);
+    if (tableRows.isEmpty) throw StateError('QR table is not active in this branch.');
     final key = 'qr_table_token:$tableId';
     final rows = await database.raw.query(
       'app_settings',
@@ -82,13 +93,15 @@ class QrOrderingService {
   }
 
   Future<Map<String, Object?>?> _tableForToken(String token) async {
+    final branchId = await ActiveBranch.resolve(database);
     final rows = await database.raw.rawQuery("""
       SELECT h.branch_id, t.id AS table_id, t.name AS table_name, h.name AS hall_name
       FROM app_settings s
       JOIN dining_tables t ON s.setting_key = 'qr_table_token:' || t.id
       JOIN halls h ON h.id = t.hall_id AND h.branch_id = s.branch_id
-      WHERE s.setting_value = ? LIMIT 1
-    """, [token]);
+      WHERE s.setting_value = ? AND s.branch_id = ? AND t.is_active = 1
+      LIMIT 1
+    """, [token, branchId]);
     return rows.isEmpty ? null : rows.first;
   }
 
