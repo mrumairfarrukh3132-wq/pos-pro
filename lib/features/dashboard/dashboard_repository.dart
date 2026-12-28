@@ -43,7 +43,7 @@ class DashboardRepository {
     final sales = await database.raw.rawQuery('''
       SELECT COALESCE(SUM(total_minor), 0) AS amount
       FROM bills
-      WHERE branch_id = ? AND status != 'void'
+      WHERE branch_id = ? AND status NOT IN ('void', 'cancelled')
         AND COALESCE(posted_at, created_at) >= ?
         AND COALESCE(posted_at, created_at) < ?
     ''', [branchId, start, end]);
@@ -63,7 +63,7 @@ class DashboardRepository {
     final pending = await database.raw.rawQuery('''
       SELECT COUNT(*) AS total
       FROM bills b
-      WHERE b.branch_id = ? AND b.status != 'void'
+      WHERE b.branch_id = ? AND b.status NOT IN ('void', 'cancelled')
         AND b.total_minor > COALESCE((
           SELECT SUM(p.amount_minor) FROM payments p
           WHERE p.bill_id = b.id AND p.status = 'captured'
@@ -78,7 +78,7 @@ class DashboardRepository {
       SELECT CAST(strftime('%H', COALESCE(posted_at, created_at), 'localtime') AS INTEGER) AS hour,
         COALESCE(SUM(total_minor), 0) AS amount
       FROM bills
-      WHERE branch_id = ? AND status != 'void'
+      WHERE branch_id = ? AND status NOT IN ('void', 'cancelled')
         AND COALESCE(posted_at, created_at) >= ?
         AND COALESCE(posted_at, created_at) < ?
       GROUP BY hour ORDER BY hour
