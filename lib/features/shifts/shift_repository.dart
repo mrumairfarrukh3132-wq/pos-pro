@@ -52,7 +52,7 @@ class ShiftRepository {
             unit == 46 || unit == 95 || unit == 45)) {
       throw ArgumentError('Cashier username 3–32 characters ka hona chahiye.');
     }
-    if (openingCashMinor < 0) throw ArgumentError('Opening cash negative nahi ho sakta.');
+    if (openingCashMinor < 0 || openingCashMinor > 9000000000000000) throw ArgumentError('Opening cash supported range mein hona chahiye.');
     if (cashierPassword.length < 8 || cashierPassword.length > 64) {
       throw ArgumentError('Password 8 se 64 characters ka hona chahiye.');
     }
@@ -181,7 +181,7 @@ class ShiftRepository {
   }) async {
     const allowed = {'cash_received', 'cash_paid_out', 'cash_deposit'};
     if (!allowed.contains(type)) throw ArgumentError('Invalid cash movement type.');
-    if (amountMinor <= 0) throw ArgumentError('Amount zero se zyada hona chahiye.');
+    if (amountMinor <= 0 || amountMinor > 9000000000000000) throw ArgumentError('Amount supported range mein hona chahiye.');
     final note = reason.trim();
     if (note.isEmpty) throw ArgumentError('Reason zaroori hai.');
     await database.transaction((txn) async {
@@ -215,7 +215,7 @@ class ShiftRepository {
     required int countedCashMinor,
     required String reason,
   }) async {
-    if (countedCashMinor < 0) throw ArgumentError('Counted cash negative nahi ho sakta.');
+    if (countedCashMinor < 0 || countedCashMinor > 9000000000000000) throw ArgumentError('Counted cash supported range mein hona chahiye.');
     await database.transaction((txn) async {
       final rows = await txn.query('shifts',
           where: "id = ? AND status = 'open'", whereArgs: [shiftId], limit: 1);
