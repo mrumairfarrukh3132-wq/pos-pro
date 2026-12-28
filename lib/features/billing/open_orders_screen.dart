@@ -361,7 +361,6 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
                           ]),
                           Text(table == null ? 'No table' : '${order['hall_name']} • Table $table'),
                           Text('Order taker: ${order['order_taker_name'] ?? 'Staff'}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
-                          Text('Order taker: ${order['order_taker_name'] ?? 'Staff'}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
                           if ((order['has_qr'] as int? ?? 0) == 1)
                             const Chip(label: Text('Includes customer QR order')),
                           Text('First order: ${order['opened_at']}'),
