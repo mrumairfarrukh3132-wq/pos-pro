@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/database_provider.dart';
 import '../../core/widgets/pos_navigation.dart';
+import '../../core/widgets/pos_motion.dart';
 import '../settings/restaurant_profile_provider.dart';
 import 'billing_repository.dart';
 import '../printers/printer_auto_print_service.dart';
@@ -270,7 +271,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [Text(label), Text(_money(amount), style: const TextStyle(fontWeight: FontWeight.w700))],
+      children: [Text(label), NumberOdometer(value: _money(amount), style: const TextStyle(fontWeight: FontWeight.w700))],
     ),
   );
 
