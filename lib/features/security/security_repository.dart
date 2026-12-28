@@ -139,7 +139,7 @@ class SecurityRepository {
     }
     final duplicate = await database.raw.query(
       'users',
-      where: 'branch_id=? AND (display_name=? COLLATE NOCASE OR username=? COLLATE NOCASE) AND is_active=1',
+      where: 'branch_id=? AND (display_name=? COLLATE NOCASE OR username=? COLLATE NOCASE)',
       whereArgs: [branchId, clean, cleanUsername],
       limit: 1,
     );
