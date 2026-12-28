@@ -159,6 +159,10 @@ class FirebaseCloudSyncService {
       if (!invite.exists || invite.data()?['status'] != 'open') {
         throw StateError('Pairing invitation ab available nahi.');
       }
+      final expiry = invite.data()?['expiresAt'];
+      if (expiry is! Timestamp || !expiry.toDate().isAfter(DateTime.now())) {
+        throw StateError('Pairing invitation expire ho chuki hai.');
+      }
       final member = _business(businessId).collection('members').doc(deviceUid);
       tx.set(member, {
         'uid': deviceUid,
