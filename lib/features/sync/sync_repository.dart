@@ -89,7 +89,7 @@ class SyncRepository {
     await database.raw.insert('sync_outbox', {'id': _uuid.v4(), 'device_id': deviceId, 'event_uuid': _uuid.v4(), 'aggregate_type': type, 'aggregate_id': aggregateId, 'payload_json': jsonEncode(payload), 'created_at': DateTime.now().toUtc().toIso8601String(), 'retry_count': 0});
   }
 
-  Future<List<Map<String, Object?>>> pending(String deviceId, {int limit = 100}) => database.raw.query('sync_outbox', where: 'device_id=? AND synced_at IS NULL', whereArgs: [deviceId], orderBy: 'created_at', limit: limit.clamp(1, 500));
+  Future<List<Map<String, Object?>>> pending(String deviceId, {int limit = 100}) => database.raw.query('sync_outbox', where: 'device_id=? AND synced_at IS NULL', whereArgs: [deviceId], orderBy: 'created_at, rowid', limit: limit.clamp(1, 500));
 
   /// Converts SQLite trigger records into durable outbox events. Each event
   /// carries the exact row image at mutation time, so hard deletes are retained.
@@ -219,45 +219,63 @@ class SyncRepository {
   }
 
   Future<List<String>> applyPendingEvents(String branchId) async {
-    final pendingRows = await database.raw.query(
-      'sync_inbox',
-      where: 'result = ? AND payload_json IS NOT NULL',
-      whereArgs: ['pending_domain_apply'],
-      orderBy: 'received_at',
-    );
     final applied = <String>[];
-    for (final event in pendingRows) {
-      final eventId = event['event_uuid']! as String;
-      final payload = jsonDecode(event['payload_json']! as String);
-      if (payload is! Map<String, dynamic>) throw const FormatException('Stored sync payload is invalid.');
-      if (payload['branchId'] != branchId) continue;
-      try {
-        await database.transaction((txn) async {
-        await _setApplyingRemote(txn, true);
-        final conflict = await _applySnapshot(
-          txn, branchId, payload, allowOverwrite: false,
-        );
-        await _setApplyingRemote(txn, false);
-        if (conflict != null) {
-          await txn.insert('sync_conflicts', {
-            'id': _uuid.v4(), 'event_uuid': eventId,
-            'aggregate_type': event['aggregate_type'] ?? 'unknown',
-            'aggregate_id': event['aggregate_id'] ?? eventId,
-            'local_payload': jsonEncode(conflict['local']),
-            'remote_payload': jsonEncode(payload),
-            'status': 'open',
-          });
-          await txn.update('sync_inbox', {'result': 'conflict'}, where: 'event_uuid = ?', whereArgs: [eventId]);
-        } else {
-          await txn.update('sync_inbox', {'result': 'applied'}, where: 'event_uuid = ?', whereArgs: [eventId]);
-          applied.add(eventId);
+    var madeProgress = false;
+    do {
+      madeProgress = false;
+      final pendingRows = await database.raw.query(
+        'sync_inbox',
+        where = 'result = ? AND payload_json IS NOT NULL',
+        whereArgs: ['pending_domain_apply'],
+        orderBy: 'received_at, rowid',
+      );
+      for (final event in pendingRows) {
+        final eventId = event['event_uuid']! as String;
+        final payload = jsonDecode(event['payload_json']! as String);
+        if (payload is! Map<String, dynamic>) {
+          throw const FormatException('Stored sync payload is invalid.');
         }
-        });
-      } on StateError {
-        // Keep events with missing parent records pending; a later batch may supply them.
-        continue;
+        if (payload['branchId'] != branchId) continue;
+        try {
+          await database.transaction((txn) async {
+            await _setApplyingRemote(txn, true);
+            final conflict = await _applySnapshot(
+              txn, branchId, payload, allowOverwrite: false,
+            );
+            await _setApplyingRemote(txn, false);
+            if (conflict != null) {
+              await txn.insert('sync_conflicts', {
+                'id': _uuid.v4(),
+                'event_uuid': eventId,
+                'aggregate_type': event['aggregate_type'] ?? 'unknown',
+                'aggregate_id': event['aggregate_id'] ?? eventId,
+                'local_payload': jsonEncode(conflict['local']),
+                'remote_payload': jsonEncode(payload),
+                'status': 'open',
+              });
+              await txn.update(
+                'sync_inbox',
+                {'result': 'conflict'},
+                where: 'event_uuid = ?',
+                whereArgs: [eventId],
+              );
+            } else {
+              await txn.update(
+                'sync_inbox',
+                {'result': 'applied'},
+                where: 'event_uuid = ?',
+                whereArgs: [eventId],
+              );
+              applied.add(eventId);
+            }
+          });
+          madeProgress = true;
+        } on StateError {
+          // Retry after later events in this batch provide the missing parent.
+          continue;
+        }
       }
-    }
+    } while (madeProgress);
     return applied;
   }
 
