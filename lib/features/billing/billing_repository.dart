@@ -737,7 +737,6 @@ class BillingRepository {
         WHERE bo.order_id IN ($placeholders) AND b.status != 'paid'
       """, orderIds);
       final cancelledBillIds = cancelledBills.map((row) => row['id']! as String).toList();
-      final reversalMovementIds = <String>[];
       final affectedIngredientIds = <String>{};
       for (final billId in cancelledBillIds) {
         final movements = await txn.query(
@@ -783,7 +782,6 @@ class BillingRepository {
             'actor_id': userId,
             'created_at': now,
           });
-          reversalMovementIds.add(reversalId);
           affectedIngredientIds.add(ingredientId);
         }
       }
