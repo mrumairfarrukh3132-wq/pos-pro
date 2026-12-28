@@ -161,10 +161,10 @@ class MenuRepository {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Item name is required.');
     if (prepTimeMinutes < 1 || prepTimeMinutes > 1440) throw ArgumentError('Preparation time 1 se 1440 minutes ke darmiyan hona chahiye.');
-    if (channelPrices.values.any((price) => price < 0) ||
-        variants.any((v) => v.priceMinor < 0) ||
-        addons.any((a) => a.priceDeltaMinor < 0)) {
-      throw ArgumentError('Prices cannot be negative.');
+    if (channelPrices.values.any((price) => price < 0 || price > 9000000000000000) ||
+        variants.any((v) => v.priceMinor < 0 || v.priceMinor > 9000000000000000) ||
+        addons.any((a) => a.priceDeltaMinor < 0 || a.priceDeltaMinor > 9000000000000000)) {
+      throw ArgumentError('Prices must be within the supported range.');
     }
     final itemId = id ?? _uuid.v4();
     await database.transaction((txn) async {
@@ -208,13 +208,16 @@ class MenuRepository {
           'prep_time_minutes': prepTimeMinutes,
         });
       } else {
-        await txn.update('menu_items', {
+        final changed = await txn.update('menu_items', {
           'category_id': categoryId.isEmpty ? null : categoryId,
           'kitchen_department_id': resolvedDepartmentId ?? kitchenDepartmentId,
           'name': clean, 'description': description.trim(),
           'is_available': available ? 1 : 0,
           'prep_time_minutes': prepTimeMinutes,
         }, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
+        if (changed != 1) {
+          throw StateError('Menu item was not found in the active branch.');
+        }
       }
       final timestamp = DateTime.now().toUtc().toIso8601String();
       for (final channel in channels) {
