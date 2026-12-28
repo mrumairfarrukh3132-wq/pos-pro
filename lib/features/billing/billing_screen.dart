@@ -58,7 +58,13 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   int _toBasisPoints(String value) => value.trim().isEmpty ? 0 : Money.parseMinorUnits(value);
   BillingTotals get _totals => BillingTotals.calculate(subtotalMinor: _total, discountType: _discountType, discountValue: _discountType == 'percent' ? _toBasisPoints(_discountController.text) : _toMinor(_discountController.text), taxBasisPoints: _toBasisPoints(_taxController.text), serviceBasisPoints: _toBasisPoints(_serviceController.text));
   BillingTotals? get _validTotals {
-    try { return _totals; } on ArgumentError { return null; }
+    try {
+      return _totals;
+    } on ArgumentError {
+      return null;
+    } on FormatException {
+      return null;
+    }
   }
   bool get _adjustmentValid => _validTotals != null;
   BillingTotals get _displayTotals => _validTotals ?? BillingTotals(
