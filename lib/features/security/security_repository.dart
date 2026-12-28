@@ -63,7 +63,7 @@ class SecurityRepository {
       }
       const presets=<String,List<String>>{
         'Owner':[],'Manager':['dashboard.view','sales.create','orders.create','sales.discount','sales.refund','kot.manage','kitchen.setup','menu.manage','tables.manage','reports.view','shifts.manage','inventory.manage','customers.manage','audit.view'],
-        'Cashier':['dashboard.view','sales.create','orders.create','customers.manage','shifts.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],
+        'Cashier':['dashboard.view','sales.create','orders.create','customers.manage','shifts.manage'],'Kitchen':['kot.manage'],'Order Taker':['orders.create'],'Waiter':['orders.create'],'Customer':['orders.create'],
       };
       for(final e in presets.entries){
         final rows=await txn.query('roles',where:'name=?',whereArgs:[e.key],limit:1);
@@ -73,6 +73,24 @@ class SecurityRepository {
         for(final code in codes){
           await txn.insert('role_permissions',{'role_id':id,'permission_id':code},conflictAlgorithm:ConflictAlgorithm.ignore);
         }
+      }
+      final activeUsers = await txn.query('users', where: 'branch_id=? AND is_active=1', whereArgs: [branchId], limit: 1);
+      if (activeUsers.isEmpty) {
+        final ownerRole = await txn.query('roles', where: 'name=?', whereArgs: ['Owner'], limit: 1);
+        if (ownerRole.isEmpty) throw StateError('Owner role initialize nahi ho saka.');
+        final ownerId = _uuid.v4();
+        await txn.insert('users', {
+          'id': ownerId, 'branch_id': branchId, 'display_name': 'Owner',
+          'username': 'owner', 'pin_hash': _hash('12345678'),
+          'is_active': 1, 'created_at': DateTime.now().toUtc().toIso8601String(),
+        });
+        await txn.insert('user_roles', {'user_id': ownerId, 'role_id': ownerRole.first['id']});
+        await txn.insert('audit_logs', {
+          'id': _uuid.v4(), 'branch_id': branchId, 'actor_id': ownerId,
+          'action': 'bootstrap_owner_created', 'entity_type': 'user', 'entity_id': ownerId,
+          'reason': 'First-run owner created; change default password immediately',
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+        });
       }
       final assigned=await txn.rawQuery("""
         SELECT COUNT(*) AS n FROM user_roles ur
@@ -94,7 +112,7 @@ class SecurityRepository {
     });
   }
   Future<List<Map<String,Object?>>> users(String branchId)=>database.raw.rawQuery("""
-    SELECT u.id,u.display_name,u.is_active,u.created_at,GROUP_CONCAT(r.name, ', ') AS roles
+    SELECT u.id,u.display_name,u.username,u.is_active,u.created_at,GROUP_CONCAT(r.name, ', ') AS roles
     FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id LEFT JOIN roles r ON r.id=ur.role_id
     WHERE u.branch_id=? AND u.display_name NOT LIKE 'DEMO • %' GROUP BY u.id ORDER BY u.display_name COLLATE NOCASE
   """,[branchId]);
@@ -110,37 +128,59 @@ class SecurityRepository {
     SELECT a.*,u.display_name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id
     WHERE a.branch_id=? ORDER BY a.created_at DESC LIMIT 100
   """,[branchId]);
-  Future<void> addUser(String branchId,String name,String pin,String roleId) async {
-    final clean=name.trim();
-    if(clean.isEmpty)throw ArgumentError('Staff ka naam zaroori hai.');
-    if(pin.length<8||pin.length>64)throw ArgumentError('Password kam az kam 8 aur zyada se zyada 64 characters ka hona chahiye.');
-    final duplicate=await database.raw.query('users',where:'branch_id=? AND display_name=? COLLATE NOCASE AND is_active=1',whereArgs:[branchId,clean],limit:1);
-    if(duplicate.isNotEmpty)throw StateError('Is naam ka active staff pehle se mojood hai.');
-    final id=_uuid.v4(),now=DateTime.now().toUtc().toIso8601String();
+  Future<void> addUser(String branchId, String name, String username, String pin, String roleId) async {
+    final clean = name.trim();
+    final cleanUsername = username.trim().toLowerCase();
+    if (clean.isEmpty) throw ArgumentError('Staff ka naam zaroori hai.');
+    if (!RegExp(r'^[a-z0-9._-]{3,32}$').hasMatch(cleanUsername)) {
+      throw ArgumentError('Username 3–32 characters ka ho: a-z, 0-9, dot, underscore ya dash.');
+    }
+    if (pin.length < 8 || pin.length > 64) {
+      throw ArgumentError('Password kam az kam 8 aur zyada se zyada 64 characters ka hona chahiye.');
+    }
+    final duplicate = await database.raw.query(
+      'users',
+      where: 'branch_id=? AND (display_name=? COLLATE NOCASE OR username=? COLLATE NOCASE)',
+      whereArgs: [branchId, clean, cleanUsername],
+      limit: 1,
+    );
+    if (duplicate.isNotEmpty) throw StateError('Is naam ya username ka account pehle se mojood hai.');
+    final id = _uuid.v4();
+    final now = DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
-      await txn.insert('users',{'id':id,'branch_id':branchId,'display_name':clean,'pin_hash':_hash(pin),'is_active':1,'created_at':now});
-      await txn.insert('user_roles',{'user_id':id,'role_id':roleId});
-      final roleRows = await txn.query('roles', columns: ['name'], where: 'id = ?', whereArgs: [roleId], limit: 1);
+      await txn.insert('users', {
+        'id': id, 'branch_id': branchId, 'display_name': clean,
+        'username': cleanUsername, 'pin_hash': _hash(pin),
+        'is_active': 1, 'created_at': now,
+      });
+      await txn.insert('user_roles', {'user_id': id, 'role_id': roleId});
+      final roleRows = await txn.query('roles', columns: ['name'], where: 'id=?', whereArgs: [roleId], limit: 1);
       if (roleRows.isNotEmpty && (roleRows.first['name'] == 'Order Taker' || roleRows.first['name'] == 'Waiter')) {
         await txn.insert('order_takers', {
           'id': _uuid.v4(), 'branch_id': branchId, 'user_id': id,
           'display_name': clean, 'is_active': 1,
         });
       }
-      await txn.insert('audit_logs',{'id':_uuid.v4(),'branch_id':branchId,'action':'staff_created','entity_type':'user','entity_id':id,'reason':'Staff account created','details_json':jsonEncode({'name':clean}),'created_at':now});
+      await txn.insert('audit_logs', {
+        'id': _uuid.v4(), 'branch_id': branchId, 'action': 'staff_created',
+        'entity_type': 'user', 'entity_id': id, 'reason': 'Staff account created',
+        'details_json': jsonEncode({'name': clean, 'username': cleanUsername}),
+        'created_at': now,
+      });
     });
   }
-  Future<Map<String, Object?>?> authenticate(String userId, String pin) async {
+
+  Future<Map<String, Object?>?> authenticate(String username, String pin) async {
     final rows = await database.raw.rawQuery("""
       SELECT u.id, u.display_name, u.pin_hash,
              GROUP_CONCAT(r.name, ', ') AS roles
       FROM users u
       LEFT JOIN user_roles ur ON ur.user_id = u.id
       LEFT JOIN roles r ON r.id = ur.role_id
-      WHERE u.id = ? AND u.is_active = 1
+      WHERE lower(u.username) = lower(?) AND u.is_active = 1
       GROUP BY u.id
       LIMIT 1
-    """, [userId]);
+    """, [username]);
     if (rows.isEmpty) return null;
     final stored = rows.first['pin_hash'] as String? ?? '';
     if (!PinHasher.verify(pin, stored)) return null;
@@ -250,7 +290,7 @@ class SecurityRepository {
 
   Future<List<Map<String, Object?>>> orderTakers(String branchId) {
     return database.raw.rawQuery("""
-      SELECT ot.*,u.display_name,u.is_active AS user_active
+      SELECT ot.*,u.display_name,u.username,u.is_active AS user_active
       FROM order_takers ot JOIN users u ON u.id=ot.user_id
       WHERE ot.branch_id=? AND u.display_name NOT LIKE 'DEMO • %'
       ORDER BY u.display_name COLLATE NOCASE
