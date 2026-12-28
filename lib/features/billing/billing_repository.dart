@@ -93,6 +93,25 @@ class BillingRepository {
     final orderId = _uuid.v4();
     final billId = _uuid.v4();
     return database.transaction((txn) async {
+      final actorRows = cashierUserId == null ? <Map<String, Object?>>[] : await txn.rawQuery("""
+        SELECT u.id FROM users u
+        WHERE u.id=? AND u.branch_id=? AND u.is_active=1
+          AND EXISTS (
+            SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id
+            JOIN permissions p ON p.id=rp.permission_id
+            WHERE ur.user_id=u.id AND p.code='sales.create'
+          )
+        LIMIT 1
+      """, [cashierUserId, branchId]);
+      if (actorRows.isEmpty) throw StateError('Aapko cashier checkout ki permission nahi hai.');
+      if (discountMinor > 0) {
+        final discountRows = await txn.rawQuery("""
+          SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id
+          JOIN permissions p ON p.id=rp.permission_id
+          WHERE ur.user_id=? AND p.code='sales.discount' LIMIT 1
+        """, [cashierUserId]);
+        if (discountRows.isEmpty) throw StateError('Aapko discount dene ki permission nahi hai.');
+      }
       final shiftRows = await txn.rawQuery('''
         SELECT s.id FROM shifts s
         JOIN cash_drawers d ON d.id = s.drawer_id
