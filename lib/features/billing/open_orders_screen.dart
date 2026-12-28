@@ -25,6 +25,8 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
   String _filter = 'all';
   String _search = '';
   String? _error;
+  bool _canDiscount = false;
+  bool _canCancel = false;
 
   @override
   void initState() {
@@ -54,9 +56,17 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         );
         if (shifts.isNotEmpty) shiftId = shifts.first['id'] as String;
       }
+      final permissionRows = userId == null ? <Map<String,Object?>>[] : await db.raw.rawQuery("""
+        SELECT p.code FROM user_roles ur
+        JOIN role_permissions rp ON rp.role_id=ur.role_id
+        JOIN permissions p ON p.id=rp.permission_id
+        WHERE ur.user_id=?
+      """, [userId]);
+      final permissionCodes = permissionRows.map((r) => r['code'] as String).toSet();
       final rows = await db.raw.rawQuery("""
         SELECT MIN(o.id) AS id, MIN(o.order_no) AS order_no,
           MAX(o.order_type) AS order_type, MIN(o.opened_at) AS opened_at,
+          MAX(COALESCE(ot.display_name, u.display_name, 'Staff')) AS order_taker_name,
           t.id AS table_id, t.name AS table_name, h.name AS hall_name,
           GROUP_CONCAT(o.order_no, ', ') AS order_numbers,
           MAX(CASE WHEN o.source='qr' THEN 1 ELSE 0 END) AS has_qr,
@@ -80,6 +90,8 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         FROM orders o
         LEFT JOIN dining_tables t ON t.id=o.table_id
         LEFT JOIN halls h ON h.id=t.hall_id
+        LEFT JOIN order_takers ot ON ot.id=o.order_taker_id
+        LEFT JOIN users u ON u.id=o.created_by
         WHERE o.branch_id=? AND o.status='open'
         GROUP BY CASE WHEN o.table_id IS NULL THEN o.id ELSE o.table_id END
         ORDER BY MIN(o.opened_at) ASC
@@ -93,6 +105,8 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         _repository = BillingRepository(db);
         _printerService = PrinterAutoPrintService(db);
         _orders = orders;
+        _canDiscount = permissionCodes.contains('sales.discount');
+        _canCancel = permissionCodes.contains('sales.cancel');
         _loading = false;
         _error = null;
       });
@@ -110,6 +124,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
       order['order_no']?.toString() ?? '',
       order['bill_no']?.toString() ?? '',
       order['hall_name']?.toString() ?? '',
+      order['order_taker_name']?.toString() ?? '',
     ].join(' ').toLowerCase();
     return matchesFilter && (query.isEmpty || searchable.contains(query));
   }).toList();
@@ -130,7 +145,8 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
     final remaining = total - paid;
     final amount = TextEditingController(text: (remaining / 100).toStringAsFixed(2));
     String method = 'cash';
-    final accepted = await showDialog<bool>(
+    final discount = TextEditingController(text: '0');
+    final accepted = await showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialog) => AlertDialog(
@@ -141,6 +157,17 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
               _row('Order total', total),
               _row('Already paid', paid),
               _row('Remaining', remaining),
+              if (_canDiscount) TextField(
+                controller: discount,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Discount (Rs)'),
+                onChanged: (value) {
+                  final amountValue = double.tryParse(value.trim()) ?? 0;
+                  if (amountValue >= 0 && amountValue * 100 <= remaining) {
+                    amount.text = ((remaining - (amountValue * 100).round()) / 100).toStringAsFixed(2);
+                  }
+                },
+              ),
               TextField(
                 controller: amount,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -164,15 +191,40 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Back')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Receive payment')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext, 'back'), child: const Text('Back')),
+            if (_canCancel) TextButton(onPressed: () => Navigator.pop(dialogContext, 'cancel'), child: const Text('Cancel order')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, 'pay'), child: const Text('Receive payment')),
           ],
         ),
       ),
     );
-    if (accepted != true) { amount.dispose(); return; }
+    if (accepted == 'cancel') {
+      amount.dispose();
+      discount.dispose();
+      final reasonController = TextEditingController();
+      final reason = await showDialog<String>(context: context, builder: (d) => AlertDialog(
+        title: const Text('Cancel order'),
+        content: TextField(controller: reasonController, autofocus: true, maxLines: 2, decoration: const InputDecoration(labelText: 'Cancellation reason')),
+        actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Back')), FilledButton(onPressed: () => Navigator.pop(d, reasonController.text.trim()), child: const Text('Confirm cancel'))],
+      ));
+      final reasonText = reasonController.text.trim();
+      reasonController.dispose();
+      if (reason == null || reasonText.length < 3) return;
+      setState(() => _busy = true);
+      try {
+        await _repository!.cancelOpenOrder(branchId: _branchId!, orderId: order['id'] as String, userId: userId, reason: reasonText);
+        await _load();
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order cancel ho gaya.')));
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cancel nahi hua: $error')));
+      } finally { if (mounted) setState(() => _busy = false); }
+      return;
+    }
+    if (accepted != 'pay') { amount.dispose(); discount.dispose(); return; }
     final parsed = double.tryParse(amount.text.trim());
+    final discountValue = double.tryParse(discount.text.trim()) ?? 0;
     amount.dispose();
+    discount.dispose();
     if (parsed == null || parsed <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Valid payment amount enter karein.')),
@@ -187,6 +239,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
         shiftId: _shiftId!,
         userId: userId,
         payments: [(method: method, amountMinor: (parsed * 100).round())],
+        discountMinor: (discountValue * 100).round(),
       );
       final printWarnings = <String>[];
       try {
@@ -304,6 +357,7 @@ class _OpenOrdersScreenState extends ConsumerState<OpenOrdersScreen> {
                             Chip(label: Text((order['order_type'] as String).replaceAll('_', ' ').toUpperCase())),
                           ]),
                           Text(table == null ? 'No table' : '${order['hall_name']} • Table $table'),
+                          Text('Order taker: ${order['order_taker_name'] ?? 'Staff'}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
                           if ((order['has_qr'] as int? ?? 0) == 1)
                             const Chip(label: Text('Includes customer QR order')),
                           Text('First order: ${order['opened_at']}'),
