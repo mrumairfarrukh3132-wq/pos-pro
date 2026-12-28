@@ -226,11 +226,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     variantsController.dispose(); addonsController.dispose(); prepTime.dispose();
   }
 
-  int _toMinor(String value) {
-    final parsed = double.parse(value.trim());
-    if (parsed < 0) throw const FormatException('Price cannot be negative.');
-    return (parsed * 100).round();
-  }
+  int _toMinor(String value) => Money.parseMinorUnits(value);
 
   List<(String, int)> _parseLines(String value) {
     final result = <(String, int)>[];
