@@ -170,17 +170,17 @@ class SecurityRepository {
     });
   }
 
-  Future<Map<String, Object?>?> authenticate(String username, String pin) async {
+  Future<Map<String, Object?>?> authenticate(String branchId, String username, String pin) async {
     final rows = await database.raw.rawQuery("""
       SELECT u.id, u.display_name, u.pin_hash,
              GROUP_CONCAT(r.name, ', ') AS roles
       FROM users u
       LEFT JOIN user_roles ur ON ur.user_id = u.id
       LEFT JOIN roles r ON r.id = ur.role_id
-      WHERE lower(u.username) = lower(?) AND u.is_active = 1
+      WHERE u.branch_id = ? AND lower(u.username) = lower(?) AND u.is_active = 1
       GROUP BY u.id
       LIMIT 1
-    """, [username]);
+    """, [branchId, username.trim()]);
     if (rows.isEmpty) return null;
     final stored = rows.first['pin_hash'] as String? ?? '';
     if (!PinHasher.verify(pin, stored)) return null;
@@ -341,12 +341,12 @@ class SecurityRepository {
     if(enabled){await database.raw.insert('role_permissions',{'role_id':roleId,'permission_id':permissionId},conflictAlgorithm:ConflictAlgorithm.ignore);}
     else{await database.raw.delete('role_permissions',where:'role_id=? AND permission_id=?',whereArgs:[roleId,permissionId]);}
   }
-  Future<bool> hasPermission(String userId,String code) async {
+  Future<bool> hasPermission(String branchId, String userId, String code) async {
     final rows=await database.raw.rawQuery("""
       SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id
       JOIN permissions p ON p.id=rp.permission_id JOIN users u ON u.id=ur.user_id
-      WHERE ur.user_id=? AND u.is_active=1 AND p.code=? LIMIT 1
-    """,[userId,code]);
+      WHERE ur.user_id=? AND u.branch_id=? AND u.is_active=1 AND p.code=? LIMIT 1
+    """,[userId,branchId,code]);
     return rows.isNotEmpty;
   }
 }
