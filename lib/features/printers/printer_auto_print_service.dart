@@ -34,8 +34,8 @@ class PrinterAutoPrintService {
     final options = {for (final row in settings) row['setting_key'] as String: row['setting_value']=='1'};
     final billLike = <String,Object?>{'restaurant_name':order['restaurant_name'],'restaurant_address':order['restaurant_address'],'restaurant_phone':order['restaurant_phone'],'order_type':order['order_type'],'table_name':order['table_name'],'order_taker_name':order['order_taker_name']};
     for (final ticket in tickets) {
-      // Waiter KOTs are printed immediately when the waiter sends the order.
-      if (ticket['order_source'] == 'waiter') continue;
+      // Waiter and QR KOTs are printed immediately when the order is sent.
+      if (ticket['order_source'] == 'waiter' || ticket['order_source'] == 'qr') continue;
       final assignedId = ticket['printer_profile_id'] as String?;
       PrinterProfile? printer;
       if (assignedId != null) { for (final candidate in profiles) { if (candidate.id == assignedId) { printer = candidate; break; } } }
