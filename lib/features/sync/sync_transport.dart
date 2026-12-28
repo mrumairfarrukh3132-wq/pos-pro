@@ -6,6 +6,25 @@ typedef SyncEventHandler = Future<List<String>> Function(
   List<Map<String, Object?>> events,
 );
 
+bool _isLocalNetworkAddress(InternetAddress address) {
+  final bytes = address.rawAddress;
+  if (address.type == InternetAddressType.IPv4) {
+    final a = bytes[0], b = bytes[1];
+    return a == 10 ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && b == 168) ||
+        (a == 169 && b == 254) ||
+        a == 127;
+  }
+  if (address.type == InternetAddressType.IPv6) {
+    if (bytes.every((value) => value == 0)) return false;
+    final loopback = bytes.take(15).every((value) => value == 0) && bytes[15] == 1;
+    return loopback || (bytes[0] & 0xfe) == 0xfc ||
+        (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80);
+  }
+  return false;
+}
+
 class SyncTransportServer {
   SyncTransportServer._(this._server, this.branchId, this.deviceId, this.token);
   final HttpServer _server;
@@ -32,6 +51,12 @@ class SyncTransportServer {
     final transport = SyncTransportServer._(server, branchId, deviceId, token);
     server.listen((request) async {
       try {
+        final remote = request.connectionInfo?.remoteAddress;
+        if (remote == null || !_isLocalNetworkAddress(remote)) {
+          request.response.statusCode = HttpStatus.forbidden;
+          await request.response.close();
+          return;
+        }
         if (request.method == 'GET' && request.uri.path == '/health') {
           request.response.headers.contentType = ContentType.json;
           request.response.write(jsonEncode({
@@ -50,13 +75,18 @@ class SyncTransportServer {
           await request.response.close();
           return;
         }
-        final body = await utf8.decoder.bind(request).join();
-        if (body.length > 1024 * 1024) {
-          request.response.statusCode = HttpStatus.requestEntityTooLarge;
-          await request.response.close();
-          return;
+        final bodyBytes = BytesBuilder(copy: false);
+        var receivedBytes = 0;
+        await for (final chunk in request) {
+          receivedBytes += chunk.length;
+          if (receivedBytes > 1024 * 1024) {
+            request.response.statusCode = HttpStatus.requestEntityTooLarge;
+            await request.response.close();
+            return;
+          }
+          bodyBytes.add(chunk);
         }
-        final decoded = jsonDecode(body);
+        final decoded = jsonDecode(utf8.decode(bodyBytes.takeBytes()));
         if (decoded is! Map<String, dynamic> ||
             decoded['protocol'] != 1 ||
             decoded['branchId'] != branchId ||
