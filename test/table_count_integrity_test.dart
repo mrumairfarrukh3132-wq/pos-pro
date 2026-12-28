@@ -25,7 +25,7 @@ void main() {
     });
     directory = await Directory.systemTemp.createTemp('pos-pro-table-count-');
     raw = await openDatabase(
-      '\${directory.path}/tables.db',
+      '${directory.path}/tables.db',
       version: PosDatabase.schemaVersion,
       onCreate: (db, version) => PosDatabase.createSchemaForTesting(db),
     );
