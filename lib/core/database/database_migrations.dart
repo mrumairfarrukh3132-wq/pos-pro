@@ -1,7 +1,8 @@
 import 'package:sqflite/sqflite.dart';
+import 'sync_change_tracking.dart';
 
 class DatabaseMigrations {
-  static const int latestVersion = 10;
+  static const int latestVersion = 11;
 
   static Future<void> upgrade(
     DatabaseExecutor database,
@@ -75,6 +76,9 @@ class DatabaseMigrations {
     }
     if (oldVersion < 10 && newVersion >= 10) {
       await _removeSeededDemoData(database);
+    }
+    if (oldVersion < 11 && newVersion >= 11) {
+      await SyncChangeTracking.install(database);
     }
   }
 
