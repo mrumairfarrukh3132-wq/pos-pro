@@ -488,9 +488,13 @@ class SyncRepository {
         where: '$targetColumn = ?', whereArgs: [value], limit: 1);
       if (found.isNotEmpty) continue;
       final columnInfo = columns.firstWhere((c) => c['name'] == column);
-      if ((columnInfo['notnull'] as int) == 0) {
+      if ((columnInfo['notnull'] as int) == 0 &&
+          const {'users', 'shifts'}.contains(targetTable)) {
+        // Staff identities and cash shifts are installation-local by design.
         row[column] = null;
       } else {
+        // Keep the event pending until its synced parent arrives; never
+        // silently detach menu, order, inventory or billing relationships.
         throw StateError('Sync dependency missing: $table.$column references $targetTable.');
       }
     }
