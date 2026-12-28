@@ -182,7 +182,7 @@ class PrinterAutoPrintService {
       profile.paperWidth == 58 ? PaperSize.mm58 : PaperSize.mm80,
     );
     _header(ticket, bill);
-    ticket.text('CUSTOMER BILL', align: PrintAlign.center,
+    ticket.text('RECEIPT / ORDER SLIP', align: PrintAlign.center,
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
     ticket.separator();
     ticket.text('Bill #${bill['bill_no']}    Order(s) #${bill['order_numbers'] ?? bill['order_no']}');
