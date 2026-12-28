@@ -10,10 +10,13 @@ class KotRepository {
     final tickets = await database.raw.rawQuery('''
       SELECT k.id, k.ticket_no, k.status, k.created_at, k.sent_at,
         o.order_no, o.order_type, o.opened_at AS order_opened_at, t.name AS table_name,
+        COALESCE(ot.display_name, u.display_name, 'Staff') AS order_taker_name,
         d.name AS department_name
       FROM kot_tickets k
       JOIN orders o ON o.id = k.order_id
       LEFT JOIN dining_tables t ON t.id = o.table_id
+      LEFT JOIN order_takers ot ON ot.id = o.order_taker_id
+      LEFT JOIN users u ON u.id = o.created_by
       LEFT JOIN kitchen_departments d ON d.id = k.department_id
       WHERE k.status NOT IN ('served', 'cancelled')
       ORDER BY k.created_at ASC
@@ -55,9 +58,8 @@ class KotRepository {
       'ready' => 'served',
       _ => '',
     };
-    if (status != next) {
-      throw StateError('Kitchen staff sirf next order status par move kar sakta hai.');
-    }
+    if (status != next && status != 'cancelled') throw StateError('Status transition allowed nahi hai.');
+    if (current == 'served' || current == 'cancelled') throw StateError('Completed ya cancelled KOT dobara change nahi ho sakta.');
     final now = DateTime.now().toUtc().toIso8601String();
     await database.transaction((txn) async {
       await txn.update('kot_tickets', {'status': status},
