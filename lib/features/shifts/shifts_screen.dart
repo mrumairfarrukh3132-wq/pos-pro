@@ -16,7 +16,7 @@ class ShiftsScreen extends ConsumerStatefulWidget {
 }
 
 class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
-  final _cashier = TextEditingController(text: 'Owner');
+  final _cashierUsername = TextEditingController(text: 'owner');
   final _opening = TextEditingController(text: '0');
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
@@ -42,7 +42,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   String _money(int minor) => 'Rs ${(minor / 100).toStringAsFixed(2)}';
 
   @override
-  void dispose() { _cashier.dispose(); _opening.dispose(); _password.dispose(); _confirmPassword.dispose(); super.dispose(); }
+  void dispose() { _cashierUsername.dispose(); _opening.dispose(); _password.dispose(); _confirmPassword.dispose(); super.dispose(); }
 
   Future<void> _load() async {
     final profile = await ref.read(restaurantProfileProvider.future);
@@ -73,7 +73,7 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
   Future<void> _openShift(ShiftRepository repo) async {
     final profile = await ref.read(restaurantProfileProvider.future);
     await repo.openShift(drawerId: _drawer!['id']! as String,
-      branchId: profile.branchId, cashierName: _cashier.text,
+      branchId: profile.branchId, cashierUsername: _cashierUsername.text,
       cashierPassword: _password.text, confirmPassword: _confirmPassword.text,
       openingCashMinor: _minor(_opening.text));
     final db = await ref.read(posDatabaseProvider.future);
@@ -81,9 +81,9 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
       SELECT u.id, GROUP_CONCAT(r.name, ', ') AS roles
       FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id
       LEFT JOIN roles r ON r.id=ur.role_id
-      WHERE u.branch_id=? AND u.display_name=? AND u.is_active=1
+      WHERE u.branch_id=? AND lower(u.username)=lower(?) AND u.is_active=1
       GROUP BY u.id LIMIT 1
-    """, [profile.branchId, _cashier.text.trim()]);
+    """, [profile.branchId, _cashierUsername.text.trim()]);
     if (users.isNotEmpty) {
       final user = users.first;
       final roles = user['roles'] as String? ?? '';
@@ -276,11 +276,11 @@ class _ShiftsScreenState extends ConsumerState<ShiftsScreen> {
                 if (shift == null) ...[
                   const SizedBox(height: 12),
                   Text('Open a cashier shift', style: Theme.of(context).textTheme.titleLarge),
-                  TextField(controller: _cashier, decoration: const InputDecoration(labelText: 'Cashier name')),
+                  TextField(controller: _cashierUsername, autocorrect: false, decoration: const InputDecoration(labelText: 'Cashier username')),
                   TextField(controller: _opening, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Opening float (Rs)')),
                   TextField(controller: _password, obscureText: true, keyboardType: TextInputType.visiblePassword,
-                    decoration: const InputDecoration(labelText: 'Owner password (8–64 characters)')),
+                    decoration: const InputDecoration(labelText: 'Cashier password (8–64 characters)')),
                   TextField(controller: _confirmPassword, obscureText: true, keyboardType: TextInputType.visiblePassword,
                     decoration: const InputDecoration(labelText: 'Confirm password')),
                   const SizedBox(height: 12),
