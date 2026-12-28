@@ -12,10 +12,13 @@
 - Local Wi-Fi/hotspot sync remains available.
 - Existing local database backup/restore and printer connection/test screens remain in place.
 
-## Required Firebase deployment step
-The repository contains `firebase.json` and a manual GitHub Actions workflow named **Deploy POS PRO Firestore Rules**. It requires a repository Actions secret named `FIREBASE_SERVICE_ACCOUNT_POS_PRO` containing a Firebase service-account JSON key with permission to deploy Firestore rules. After adding that secret, run the workflow manually from the `phase-23-cloud-sync-pairing-backup` branch. The rules are not live until this deployment succeeds.
+## Firebase deployment status
 
-The Firebase project must have Cloud Firestore created and Anonymous Authentication enabled. Do not use open Firestore rules.
+<badge>Deployed successfully</badge>
+
+The repository contains `firebase.json`, `firestore.rules`, and the manual GitHub Actions workflow **Deploy POS PRO Firestore Rules**. The workflow succeeded for Firebase project `pos-pro-c4c07`; Firestore security rules are deployed. The workflow uses the repository Actions secret `FIREBASE_SERVICE_ACCOUNT_POS_PRO`.
+
+The Firebase project must also have Cloud Firestore created and Anonymous Authentication enabled. Do not use open Firestore rules.
 
 ## Multi-device setup
 1. On the owner phone, create a local POS PRO database and use Backup & Restore to create a database backup.
@@ -26,15 +29,14 @@ The Firebase project must have Cloud Firestore created and Anonymous Authenticat
 6. On the owner phone, choose **Approve requests**.
 7. On both phones, choose **Sync cloud now** when internet is available. Local hotspot sync remains a separate option.
 
-## Important operational limits
+## Remaining software limitations
 - Pairing currently requires the same local business/branch database IDs, so restore the owner database backup to each new phone before requesting approval.
 - Cloud sync is event-based and uses the existing snapshot/inbox conflict validation. It retries while the app is in the foreground; it does not run as a guaranteed OS background task when the app is closed.
-- Cloud sync currently transports the existing outbox event producers (checkout/sales, KOT status, and inventory mutations). It is not yet a full database replication layer: menu/catalog master-data edits, every settings table, and row deletions do not all have complete outbox coverage.
+- Cloud sync currently transports the existing outbox event producers (checkout/sales, KOT status, and supported inventory mutations). It is not yet a full database replication layer: menu/catalog master-data edits, every settings table, and row deletions do not all have complete outbox coverage.
 - Cloud sync does not synchronize staff PIN/password credentials.
 - Anonymous Firebase identity is installation-scoped. Clearing app data or reinstalling can change that identity; the owner may need to approve the replacement installation.
 - Cloud backup of the raw SQLite database is not implemented. The existing backup screen exports/restores a local `.db` file.
 - The QR is displayed for sharing; the joining phone currently enters the code manually (QR scanning is not wired into the app).
-- Physical printer, hotspot, and restore checks still require actual Android phones and compatible hardware. CI cannot certify those.
 
 ## Physical acceptance checklist
 - Test bill and KOT on 58mm and 80mm Bluetooth printers.
@@ -43,3 +45,5 @@ The Firebase project must have Cloud Firestore created and Anonymous Authenticat
 - Verify paper feed, cut, Urdu/long item names, duplicate prevention, and printer disconnect/reconnect.
 - Connect two phones to one hotspot; push events in both directions, verify duplicate retries and conflict handling.
 - Export a database backup, restore it to a second phone, open the app, verify business/branch/menu/orders, and retain a fresh rollback backup before destructive restore.
+
+These hardware checks cannot be certified by GitHub CI alone.
