@@ -72,8 +72,11 @@ class InventoryRepository {
         await txn.insert('ingredients', {'id': ingredientId, 'branch_id': branchId,
           'name': clean, 'unit': cleanUnit, 'reorder_level_milli': reorderLevelMilli, 'current_stock_milli': 0});
       } else {
-        await txn.update('ingredients', {'name': clean, 'unit': cleanUnit,
-          'reorder_level_milli': reorderLevelMilli}, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
+        final changed = await txn.update('ingredients', {
+          'name': clean, 'unit': cleanUnit,
+          'reorder_level_milli': reorderLevelMilli,
+        }, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
+        if (changed != 1) throw StateError('Ingredient is not in the active branch.');
       }
       await SyncOutbox.enqueue(txn, branchId: branchId,
         aggregateType: 'inventory_ingredient', aggregateId: ingredientId,
@@ -134,7 +137,11 @@ class InventoryRepository {
       if (id == null) {
         await txn.insert('suppliers', {'id': supplierId, 'branch_id': branchId, ...values});
       } else {
-        await txn.update('suppliers', values, where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId]);
+        final changed = await txn.update(
+          'suppliers', values,
+          where: 'id = ? AND branch_id = ?', whereArgs: [id, branchId],
+        );
+        if (changed != 1) throw StateError('Supplier is not in the active branch.');
       }
       await SyncOutbox.enqueue(txn, branchId: branchId,
         aggregateType: 'inventory_supplier', aggregateId: supplierId,
