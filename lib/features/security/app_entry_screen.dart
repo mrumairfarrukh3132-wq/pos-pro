@@ -45,7 +45,7 @@ class _AppEntryScreenState extends ConsumerState<AppEntryScreen> {
       if (roles.contains('kitchen')) {
         context.go('/kot');
       } else if (roles.contains('order taker') || roles.contains('waiter')) {
-        context.go('/order-entry');
+        context.go('/billing');
       } else {
         context.go('/dashboard');
       }
