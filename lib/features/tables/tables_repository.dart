@@ -39,6 +39,9 @@ class TablesRepository {
   }
 
   Future<void> addHall(String branchId, String name, int tableCount) async {
+    if (await ActiveBranch.resolve(database) != branchId) {
+      throw StateError('Hall action does not match the active branch.');
+    }
     final n = name.trim();
     _validate(n, tableCount);
     await database.transaction((txn) async {
@@ -62,6 +65,9 @@ class TablesRepository {
     required String name,
     required int tableCount,
   }) async {
+    if (await ActiveBranch.resolve(database) != branchId) {
+      throw StateError('Hall action does not match the active branch.');
+    }
     final n = name.trim();
     _validate(n, tableCount);
     await database.transaction((txn) async {
