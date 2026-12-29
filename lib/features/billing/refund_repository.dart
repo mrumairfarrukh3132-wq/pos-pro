@@ -65,6 +65,17 @@ class RefundRepository {
         where: "id=? AND branch_id=? AND status NOT IN ('void','cancelled')",
         whereArgs: [billId, branchId], limit: 1);
       if (billRows.isEmpty) throw StateError('Bill is branch mein nahi mila ya void/cancelled hai.');
+      if (!['paid', 'partially_refunded', 'refunded'].contains(billRows.first['status'])) {
+        throw StateError('Sirf fully paid bills par refund process ho sakta hai.');
+      }
+      final billCapturedRows = await txn.rawQuery("""
+        SELECT COALESCE(SUM(p.amount_minor),0) AS total
+        FROM payments p WHERE p.bill_id=? AND p.status='captured'
+      """, [billId]);
+      final billCaptured = (billCapturedRows.first['total'] as num).toInt();
+      if (billCaptured < (billRows.first['total_minor']! as int)) {
+        throw StateError('Bill fully paid nahi hai; refund allowed nahi.');
+      }
 
       final paymentRows = await txn.rawQuery("""
         SELECT p.id, p.method, p.amount_minor, p.shift_id
