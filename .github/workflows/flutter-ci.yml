@@ -97,16 +97,12 @@ jobs:
                   android:name="androidx.startup.InitializationProvider"
                   android:authorities="${applicationId}.androidx-startup"
                   android:exported="false"
-                  tools:node="merge">
-                  <meta-data
-                      android:name="androidx.work.WorkManagerInitializer"
-                      tools:node="remove" />
-              </provider>
+                  tools:node="remove" />
           """
-          if 'androidx.work.WorkManagerInitializer' not in source:
+          if 'androidx.startup.InitializationProvider' not in source:
               source = source.replace('</application>', provider + '\n    </application>', 1)
           path.write_text(source)
-          print('Disabled eager WorkManager auto-init; app initializes it after first frame.')
+          print('Removed AndroidX Startup provider so WorkManager cannot initialize before Flutter; WorkManager is initialized explicitly after first frame.')
           PY
       - name: Resolve packages
         run: flutter pub get
