@@ -153,8 +153,6 @@ class RefundRepository {
         tables: {
           'refunds': await txn.query('refunds', where: 'id=?', whereArgs: [refundId]),
           'bills': await txn.query('bills', where: 'id=?', whereArgs: [billId]),
-          'cash_transactions': await txn.query('cash_transactions',
-            where: "reference_type='refund' AND reference_id=?", whereArgs: [refundId]),
         });
     });
   }
