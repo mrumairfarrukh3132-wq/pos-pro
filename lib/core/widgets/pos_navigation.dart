@@ -44,7 +44,9 @@ class PosNavigationDrawer extends StatelessWidget {
     ]),
     _PosNavGroup('FINANCE & REPORTS', [
       _PosNavItem('Cash drawer & shifts', Icons.point_of_sale_rounded, '/shifts'),
-      _PosNavItem('Sales reports', Icons.query_stats_rounded, '/reports'),
+      _PosNavItem('Bill refunds', Icons.currency_exchange_rounded, '/refunds'),
+      _PosNavItem('Bill refunds', Icons.currency_exchange_rounded, '/refunds'),
+    _PosNavItem('Sales reports', Icons.query_stats_rounded, '/reports'),
     ]),
     _PosNavGroup('MANAGEMENT & SETTINGS', [
       _PosNavItem('Staff & permissions', Icons.admin_panel_settings_rounded, '/security'),
