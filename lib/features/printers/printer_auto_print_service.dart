@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unified_esc_pos_printer/unified_esc_pos_printer.dart';
 
 import '../../core/database/pos_database.dart';
@@ -183,39 +187,51 @@ class PrinterAutoPrintService {
     final ticket = await Ticket.create(
       profile.paperWidth == 58 ? PaperSize.mm58 : PaperSize.mm80,
     );
-    _header(ticket, bill);
-    ticket.text('RECEIPT / ORDER SLIP', align: PrintAlign.center,
+    await _header(ticket, bill);
+    ticket.text('CUSTOMER BILL', align: PrintAlign.center,
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
-    ticket.separator();
-    ticket.text('Bill #${bill['bill_no']}    Order(s) #${bill['order_numbers'] ?? bill['order_no']}');
+    ticket.separator(char: '=');
+    ticket.text('BILL NO: ${bill['bill_no']}');
+    ticket.text('ORDER ID: ${bill['order_numbers'] ?? bill['order_no']}');
     ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
     final table = bill['table_name'] as String?;
     if (table != null) ticket.text('Table: $table');
-    ticket.text('Order taker: ${bill['order_taker_name'] ?? 'Staff'}');
-    if (showBillTime) ticket.text('Bill time: ${_date(bill['created_at'] as String)}');
-    ticket.separator();
+    ticket.text('SERVED BY: ${bill['order_taker_name'] ?? 'Staff'}');
+    if (showBillTime) ticket.text('DATE: ${_date(bill['created_at'] as String)}');
+    ticket.separator(char: '-');
+    ticket.row([
+      PrintColumn(text: 'ITEM', flex: 5, style: const PrintTextStyle(bold: true)),
+      PrintColumn(text: 'QTY', flex: 2, align: PrintAlign.center, style: const PrintTextStyle(bold: true)),
+      PrintColumn(text: 'AMOUNT', flex: 3, align: PrintAlign.right, style: const PrintTextStyle(bold: true)),
+    ]);
+    ticket.separator(char: '-');
     for (final item in items) {
       final qty = (item['qty_milli'] as int) / 1000;
       final name = item['item_name_snapshot'] as String;
-      ticket.text('${_qty(qty)} x $name');
-      ticket.text('  ${_money(item['unit_price_minor'] as int)}  =  ${_money(item['line_total_minor'] as int)}',
-        align: PrintAlign.right);
+      ticket.row([
+        PrintColumn(text: name, flex: 5),
+        PrintColumn(text: _qty(qty), flex: 2, align: PrintAlign.center),
+        PrintColumn(text: _money(item['line_total_minor'] as int), flex: 3, align: PrintAlign.right),
+      ]);
+      ticket.text('  Rate: ${_money(item['unit_price_minor'] as int)}');
       final addedAt = item['added_at'] as String?;
       if (showItemTimes && addedAt != null) ticket.text('  Ordered: ${_date(addedAt)}');
     }
-    ticket.separator();
-    ticket.text('Subtotal: ${_money(bill['subtotal_minor'] as int)}', align: PrintAlign.right);
+    ticket.separator(char: '-');
+    ticket.text('SUBTOTAL: ${_money(bill['subtotal_minor'] as int)}', align: PrintAlign.right);
     final discount = bill['discount_minor'] as int;
-    if (discount > 0) ticket.text('Discount: -${_money(discount)}', align: PrintAlign.right);
+    if (discount > 0) ticket.text('DISCOUNT: -${_money(discount)}', align: PrintAlign.right);
     final tax = bill['tax_minor'] as int;
-    if (tax > 0) ticket.text('Tax: ${_money(tax)}', align: PrintAlign.right);
+    if (tax > 0) ticket.text('TAX: ${_money(tax)}', align: PrintAlign.right);
     final service = bill['service_charge_minor'] as int;
-    if (service > 0) ticket.text('Service: ${_money(service)}', align: PrintAlign.right);
+    if (service > 0) ticket.text('SERVICE CHARGES: ${_money(service)}', align: PrintAlign.right);
     ticket.text('TOTAL: ${_money(bill['total_minor'] as int)}',
       align: PrintAlign.right,
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
-    ticket.feed(1);
-    ticket.text('Thank you!', align: PrintAlign.center);
+    ticket.separator(char: '=');
+    ticket.text('THANK YOU FOR YOUR BUSINESS!', align: PrintAlign.center,
+      style: const PrintTextStyle(bold: true, height: TextSize.size2));
+    ticket.text('Please visit again.', align: PrintAlign.center);
     ticket.feed(3);
     ticket.cut();
     await _send(profile, ticket);
@@ -236,8 +252,9 @@ class PrinterAutoPrintService {
     ticket.text('KITCHEN ORDER TICKET',
       align: PrintAlign.center,
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
-    ticket.separator();
-    ticket.text('KOT #${kot['ticket_no']}   Order #${kot['ticket_order_no']}');
+    ticket.separator(char: '=');
+    ticket.text('KOT NO: ${kot['ticket_no']}');
+    ticket.text('ORDER NO: ${kot['ticket_order_no']}');
     ticket.text('Department: ${kot['department_name'] ?? 'Kitchen'}');
     ticket.text('Order taker: ${kot['order_taker_name'] ?? bill['order_taker_name'] ?? 'Staff'}');
     ticket.text('Type: ${(bill['order_type'] as String).replaceAll('_', ' ').toUpperCase()}');
@@ -248,10 +265,10 @@ class PrinterAutoPrintService {
       ticket.text('Order time: ${_date(kot['order_opened_at'] as String)}');
       ticket.text('KOT sent: ${_date((kot['sent_at'] as String?) ?? (kot['order_opened_at'] as String))}');
     }
-    ticket.separator();
+    ticket.separator(char: '-');
     for (final item in items) {
       final qty = (item['qty_milli'] as int) / 1000;
-      ticket.text('${_qty(qty)} x ${item['item_name_snapshot']}',
+      ticket.text('${_qty(qty)}  x  ${item['item_name_snapshot']}',
         style: const PrintTextStyle(bold: true, height: TextSize.size2));
       final variant = item['variant_name_snapshot'] as String?;
       if (variant != null && variant.isNotEmpty) ticket.text('  $variant');
@@ -259,15 +276,34 @@ class PrinterAutoPrintService {
       if (notes != null && notes.isNotEmpty) ticket.text('  NOTE: $notes');
       if (showPrepTime) ticket.text('  Required: ${item['prep_time_minutes'] ?? 15} min • Added: ${_date(item['added_at'] as String)}');
     }
+    ticket.separator(char: '=');
+    ticket.text('END OF KOT', align: PrintAlign.center, style: const PrintTextStyle(bold: true));
     ticket.feed(3);
     ticket.cut();
     await _send(profile, ticket);
   }
 
-  void _header(Ticket ticket, Map<String, Object?> bill) {
+  Future<void> _header(Ticket ticket, Map<String, Object?> bill) async {
     final name = (bill['restaurant_name'] as String?) ?? 'Restaurant';
     final address = (bill['restaurant_address'] as String?) ?? '';
     final phone = (bill['restaurant_phone'] as String?) ?? '';
+    final prefs = await SharedPreferences.getInstance();
+    final logoPath = prefs.getString('pos_pro_restaurant_logo_path');
+    if (logoPath != null && logoPath.isNotEmpty) {
+      try {
+        final file = File(logoPath);
+        if (await file.exists()) {
+          final logo = img.decodeImage(await file.readAsBytes());
+          if (logo != null) {
+            ticket.imageRaster(logo, align: PrintAlign.center,
+              maxWidth: 360, maxHeight: 150);
+            ticket.feed(1);
+          }
+        }
+      } catch (_) {
+        // A missing or unsupported logo must never block receipt printing.
+      }
+    }
     ticket.text(name, align: PrintAlign.center,
       style: const PrintTextStyle(bold: true, height: TextSize.size2, width: TextSize.size2));
     if (address.isNotEmpty) ticket.text(address, align: PrintAlign.center);
