@@ -84,6 +84,30 @@ jobs:
           text = text.replace('    <application', permissions + '\n    <application', 1)
           path.write_text(text)
           PY
+      - name: Disable AndroidX automatic WorkManager startup
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          source = path.read_text()
+          if 'xmlns:tools=' not in source:
+              source = source.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+          provider = """
+              <provider
+                  android:name="androidx.startup.InitializationProvider"
+                  android:authorities="${applicationId}.androidx-startup"
+                  android:exported="false"
+                  tools:node="merge">
+                  <meta-data
+                      android:name="androidx.work.WorkManagerInitializer"
+                      tools:node="remove" />
+              </provider>
+          """
+          if 'androidx.work.WorkManagerInitializer' not in source:
+              source = source.replace('</application>', provider + '\n    </application>', 1)
+          path.write_text(source)
+          print('Disabled eager WorkManager auto-init; app initializes it after first frame.')
+          PY
       - name: Resolve packages
         run: flutter pub get
       - name: Generate POS PRO launcher icons
