@@ -145,7 +145,7 @@ class ShiftRepository {
     final movements = await db.rawQuery("""
       SELECT
         COALESCE(SUM(CASE WHEN type = 'cash_received' THEN amount_minor ELSE 0 END),0) AS received,
-        COALESCE(SUM(CASE WHEN type = 'cash_paid_out' THEN amount_minor ELSE 0 END),0) AS paid_out,
+        COALESCE(SUM(CASE WHEN type = 'cash_paid_out' AND COALESCE(reference_type, '') != 'refund' THEN amount_minor ELSE 0 END),0) AS paid_out,
         COALESCE(SUM(CASE WHEN type = 'cash_deposit' THEN amount_minor ELSE 0 END),0) AS deposits
       FROM cash_transactions WHERE shift_id = ?
     """, [shiftId]);
