@@ -16,7 +16,9 @@ class RefundRepository {
           COALESCE((SELECT SUM(r.amount_minor) FROM refunds r
             WHERE r.bill_id=b.id),0) AS refunded_minor
         FROM bills b
-        WHERE b.branch_id=? AND b.status NOT IN ('void','cancelled')
+        WHERE b.branch_id=? AND b.status IN ('paid','partially_refunded','refunded')
+          AND COALESCE((SELECT SUM(p2.amount_minor) FROM payments p2
+            WHERE p2.bill_id=b.id AND p2.status='captured'),0) >= b.total_minor
           AND EXISTS (SELECT 1 FROM payments p
             WHERE p.bill_id=b.id AND p.status='captured')
         ORDER BY b.created_at DESC LIMIT 300
